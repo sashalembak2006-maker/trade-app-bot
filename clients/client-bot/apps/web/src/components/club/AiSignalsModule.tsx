@@ -33,11 +33,12 @@ const STAGES = [
 const COVER_LABEL = ['Перекриття 1', 'Перекриття 2', 'Перекриття 3'];
 
 const MIN_MS = 5000;
+const ENTRY_MS = 5000;
 const COVER_MS = 2200;
 const MAX_BYTES = 10 * 1024 * 1024;
 
 type Screen = 'invite' | 'scan' | 'result' | 'history';
-type Phase = 'live' | 'choice' | 'won' | 'loss';
+type Phase = 'entry' | 'live' | 'choice' | 'won' | 'loss';
 
 function pragueStamp(iso: string): string {
   return new Date(iso).toLocaleString('uk-UA', {
@@ -264,22 +265,29 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const filtered = pairs.filter((symbol) => symbol.toLowerCase().includes(query.trim().toLowerCase()));
   const tfLabel = TIMEFRAMES.find((item) => item.id === timeframe)?.label ?? timeframe;
   const strength = report?.status === 'signal' ? dealStrength(report) : null;
-  const totalSeconds = Math.max(1, Math.round(dealDuration(timeframe) / 1000));
-  const secondsLeft = phase === 'live' ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
+  const tradeSeconds = Math.max(1, Math.round(dealDuration(timeframe) / 1000));
+  const timerTotal = phase === 'entry' ? 5 : tradeSeconds;
+  const secondsLeft = phase === 'entry' || phase === 'live' ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
   const shownPrice = entry == null ? null : priceFromPhoto ? entry : entry * (1 + pulse * 0.00012);
   const chartBars = report?.status === 'signal' && shownPrice != null ? seenBars(report, entry ?? shownPrice, Math.round(timeframeToMs(timeframe) / 1000)) : [];
   const liveBars = chartBars.length > 0 && shownPrice != null ? pulseLast(chartBars, shownPrice) : chartBars;
 
   useEffect(() => {
-    if (screen !== 'result' || phase !== 'live') return;
+    if (screen !== 'result' || (phase !== 'live' && phase !== 'entry')) return;
     const id = window.setInterval(() => {
       const next = Date.now();
       setNow(next);
       setPulse(Math.sin(next / 900));
-      if (next >= endsAt) setPhase('choice');
+      if (next < endsAt) return;
+      if (phase === 'entry') {
+        setEndsAt(Date.now() + dealDuration(timeframe));
+        setPhase('live');
+        return;
+      }
+      setPhase('choice');
     }, 200);
     return () => window.clearInterval(id);
-  }, [screen, phase, endsAt]);
+  }, [screen, phase, endsAt, timeframe]);
 
   const openDeal = (next: ChartVisionReport, at: string, nextCover: number) => {
     const photoPrice = next.quote != null && plausiblePrice(asset, next.quote) ? next.quote : null;
@@ -290,9 +298,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     setAnalyzedAt(at);
     setEntry(price);
     setCover(nextCover);
-    setEndsAt(Date.now() + dealDuration(timeframe));
+    setEndsAt(Date.now() + ENTRY_MS);
     setNow(Date.now());
-    setPhase('live');
+    setPhase('entry');
     setScreen('result');
   };
 
@@ -650,7 +658,12 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                     </div>
                     <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{report.summary}</p>
                     <p className="mt-2 text-[11px] text-[#84958F]">{tfLabel} · {pragueStamp(analyzedAt)}</p>
-                    {phase === 'live' && <div className="mt-3"><DealTimer seconds={secondsLeft} total={totalSeconds} sell={sell} /></div>}
+                    {(phase === 'entry' || phase === 'live') && (
+                      <div className="mt-3">
+                        <p className="mb-2 text-[10px] tracking-[0.2em] text-[#84958F]">{phase === 'entry' ? 'ТОЧКА ВХОДУ · 5 С' : 'ЧАС УГОДИ'}</p>
+                        <DealTimer seconds={secondsLeft} total={timerTotal} sell={sell} />
+                      </div>
+                    )}
                   </div>
                 </div>
 

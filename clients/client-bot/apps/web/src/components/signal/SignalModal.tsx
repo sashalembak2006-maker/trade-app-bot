@@ -96,7 +96,7 @@ export function SignalModal() {
     };
   }, [signalPhase, selectedAsset?.symbol]);
 
-  const { seconds, formatted } = useCountdown(
+  const { seconds } = useCountdown(
     signalPhase === 'result' ? signalResult?.expiresAt : null,
   );
 
@@ -153,7 +153,7 @@ export function SignalModal() {
     });
     const durationMs = timeframeToMs(selectedTimeframe);
     const createdAt = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + durationMs).toISOString();
+    const expiresAt = new Date(Date.now() + 5000 + durationMs).toISOString();
     void api.requestFocus(selectedAsset.symbol, durationMs + 20_000).catch(() => {});
     beginSignalResult({ ...result, expiresAt, createdAt });
     recordSignalBackground({ ...result, expiresAt, createdAt });
@@ -255,7 +255,7 @@ export function SignalModal() {
       }
       const durationMs = timeframeToMs(selectedTimeframe);
       const createdAt = new Date().toISOString();
-      const expiresAt = new Date(Date.now() + durationMs).toISOString();
+      const expiresAt = new Date(Date.now() + 5000 + durationMs).toISOString();
       const nextResult = {
         ...signalResult,
         id: `sig_${Date.now()}_cov${overlayNumberFromMultiplier(next)}`,
@@ -314,6 +314,11 @@ export function SignalModal() {
   const nextMultiplier = nextMartingaleMultiplier(martingaleMultiplier);
   const overlayNum = overlayNumberFromMultiplier(martingaleMultiplier);
   const totalSeconds = Math.max(1, Math.round(timeframeToMs(selectedTimeframe) / 1000));
+  const createdMs = signalResult?.createdAt ? new Date(signalResult.createdAt).getTime() : Date.now();
+  const entryLeft = signalPhase === 'result' ? Math.max(0, Math.ceil((createdMs + 5000 - Date.now()) / 1000)) : 0;
+  const clockSeconds = entryLeft > 0 ? entryLeft : seconds;
+  const clockTotal = entryLeft > 0 ? 5 : totalSeconds;
+  const clockLabel = `${String(Math.floor(clockSeconds / 60)).padStart(2, '0')}:${String(clockSeconds % 60).padStart(2, '0')}`;
   const entryPrice = signalLockedEntryPrice ?? signalResult?.entryPrice ?? headerPrice;
 
   return (
@@ -443,10 +448,10 @@ export function SignalModal() {
                 ))}
               </div>
               <div className="mt-4 text-center">
-                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">ДО ЗАКРИТТЯ</p>
-                <p className={`font-sharp mt-1 text-4xl leading-none ${seconds <= 5 ? 'text-rose-200' : 'text-[#F5F7F6]'}`}>{formatted}</p>
+                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{entryLeft > 0 ? 'ТОЧКА ВХОДУ · 5 С' : 'ЧАС УГОДИ'}</p>
+                <p className={`font-sharp mt-1 text-4xl leading-none ${!entryLeft && seconds <= 5 ? 'text-rose-200' : 'text-[#F5F7F6]'}`}>{clockLabel}</p>
                 <div className="mx-auto mt-3 h-[2px] max-w-[220px] bg-white/10">
-                  <motion.div className="h-full" animate={{ width: `${(totalSeconds > 0 ? Math.max(0, Math.min(1, seconds / totalSeconds)) : 0) * 100}%` }} style={{ background: isCall ? '#00E58A' : '#fb7185' }} />
+                  <motion.div className="h-full" animate={{ width: `${(clockTotal > 0 ? Math.max(0, Math.min(1, clockSeconds / clockTotal)) : 0) * 100}%` }} style={{ background: isCall ? '#00E58A' : '#fb7185' }} />
                 </div>
               </div>
             </motion.div>

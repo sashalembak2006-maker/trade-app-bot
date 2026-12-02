@@ -83,7 +83,7 @@ interface MainAppProps {
 }
 
 export function MainApp({ limited = false, access, telegramId, apiError, onRefreshAccess }: MainAppProps) {
-  const { language, setLanguage, setAssets, setMarketStatus, accessStatus, userProfile, assets, marketStatus, setShowVipModal } = useAppStore();
+  const { language, setLanguage, setAssets, setMarketStatus, accessStatus, userProfile, assets, marketStatus, setShowVipModal, setSelectedAsset } = useAppStore();
   const [showRegistration, setShowRegistration] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
@@ -214,7 +214,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
               <ActivesSection />
             </motion.div>
           )}
-          {tab === 'signals' && <SignalsPage journal={journal} onMarket={() => setTab('market')} onAi={() => setTab('ai')} />}
+          {tab === 'signals' && <SignalsPage journal={journal} assets={assets} onMarket={() => setTab('market')} onAi={() => setTab('ai')} onPick={setSelectedAsset} />}
           {tab === 'ai' && <AiSignalsModule assets={assets} onBack={() => setTab('home')} onOpenStats={() => setTab('stats')} />}
           {tab === 'stats' && <StatsPage journal={journal} />}
           {tab === 'learn' && <LearnPage />}

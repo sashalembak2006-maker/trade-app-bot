@@ -9,21 +9,49 @@ import { readAcademyProgress } from '../../services/academy';
 const BOT = (import.meta.env.VITE_BOT_USERNAME as string | undefined)?.replace(/^@/, '') || 'damirtrading_bot';
 const FOUNDER = (import.meta.env.VITE_FOUNDER_USERNAME as string | undefined)?.replace(/^@/, '') || 'damir';
 
-export function SignalsPage({ journal, onMarket, onAi }: { journal: ClubTrade[]; onMarket: () => void; onAi: () => void }) {
+function MarketIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M4 19V5M4 19h16" strokeLinecap="round" />
+      <path d="M8 15l3.2-3.4 2.4 2.2L19 8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function SignalsPage({ journal, assets, onMarket, onAi, onPick }: { journal: ClubTrade[]; assets: Asset[]; onMarket: () => void; onAi: () => void; onPick: (asset: Asset) => void }) {
+  const pairs = assets.filter((asset) => asset.isOTC && asset.price != null && asset.price > 0).slice(0, 8);
   return (
     <div className="space-y-3">
-      <div>
-        <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">ЗАЛ</p>
-        <h2 className="font-sharp text-[1.8rem] leading-none tracking-[0.06em] text-[#F5F7F6]">СИГНАЛИ</h2>
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">ЗАЛ</p>
+          <h2 className="font-sharp text-[1.8rem] leading-none tracking-[0.06em] text-[#F5F7F6]">СИГНАЛИ</h2>
+        </div>
+        <button type="button" onClick={onMarket} className="grid h-12 w-12 place-items-center border border-[#00E58A]/50 text-[#00E58A] shadow-[0_0_18px_rgba(0,229,138,0.16)]" aria-label="Ринок">
+          <MarketIcon />
+        </button>
       </div>
       <button type="button" onClick={onAi} className="w-full border border-[#00E58A]/40 bg-[#070d0b] px-4 py-4 text-left shadow-[0_0_24px_rgba(0,229,138,0.08)]">
         <p className="font-sharp text-lg tracking-[0.08em] text-[#00E58A]">AI ЗІ ЗНІМКА</p>
         <p className="mt-1 text-[12px] leading-relaxed text-[#84958F]">Ціна береться з фото. Далі напрям, сила і час угоди.</p>
       </button>
-      <button type="button" onClick={onMarket} className="w-full border border-white/15 px-4 py-3 text-left">
-        <p className="text-sm text-[#F5F7F6]">Пара з ринку</p>
-        <p className="mt-1 text-[11px] text-[#84958F]">Окреме вікно угоди по вибраній парі.</p>
+      <button type="button" onClick={onMarket} className="flex w-full items-center gap-3 border border-white/15 px-4 py-3 text-left">
+        <span className="grid h-10 w-10 shrink-0 place-items-center border border-[#00E58A]/40 text-[#00E58A]"><MarketIcon /></span>
+        <span>
+          <p className="text-sm text-[#F5F7F6]">Ринок</p>
+          <p className="mt-1 text-[11px] text-[#84958F]">Відкрити пари і вибрати угоду.</p>
+        </span>
       </button>
+      {pairs.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {pairs.map((asset) => (
+            <button key={asset.id} type="button" onClick={() => onPick(asset)} className="shrink-0 border border-white/10 bg-[#06140F] px-3 py-2 text-left">
+              <p className="font-sans text-[11px] font-bold tracking-[0.02em] text-[#F5F7F6]">{asset.symbol.replace(' OTC', '')}</p>
+              <p className="mt-1 text-[10px] text-[#84958F]">{asset.payout > 0 ? `${asset.payout}%` : 'Пара'}</p>
+            </button>
+          ))}
+        </div>
+      )}
       {journal.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">
           Позначених угод ще немає.
@@ -62,40 +90,48 @@ function JournalBoard({ journal }: { journal: ClubTrade[] }) {
             key={item.id}
             type="button"
             onClick={() => setPeriod(item.id)}
-            className={`border py-2 text-[11px] tracking-[0.12em] ${period === item.id ? 'border-[#00E58A] text-[#00E58A]' : 'border-white/15 text-[#84958F]'}`}
+            className={`border py-2 font-sharp text-[11px] tracking-[0.14em] ${period === item.id ? 'border-[#00E58A] bg-[#00E58A]/10 text-[#00E58A]' : 'border-white/15 text-[#84958F]'}`}
           >
             {item.label}
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-4 border border-white/15">
+      <section className="relative overflow-hidden border border-[#00E58A]/30 bg-[#06140F] px-4 py-5 shadow-[0_0_32px_rgba(0,229,138,0.08)]">
+        <p className="text-[10px] tracking-[0.28em] text-[#84958F]">ВІНРЕЙТ</p>
+        <div className="mt-2 flex items-end justify-between gap-3">
+          <p className="font-sharp text-6xl leading-none tracking-wide text-[#F5F7F6]">{stats.hitRate}<span className="text-2xl text-[#00E58A]">%</span></p>
+          <p className="pb-1 text-right text-[11px] leading-relaxed text-[#84958F]">{stats.closed} закритих<br />{stats.covers} перекриттів</p>
+        </div>
+        <div className="mt-4 h-[3px] bg-white/10">
+          <div className="h-full bg-[#00E58A]" style={{ width: `${stats.hitRate}%` }} />
+        </div>
+      </section>
+      <div className="grid grid-cols-3 gap-2">
         {[
-          [String(stats.closed), 'Угод'],
-          [String(stats.wins), 'Плюсів'],
-          [String(stats.losses), 'Мінусів'],
-          [`${stats.hitRate}%`, 'Вінрейт'],
-        ].map(([value, label]) => (
-          <div key={label} className="px-1 py-3 text-center">
-            <p className="font-sharp text-xl text-[#F5F7F6]">{value}</p>
-            <p className="text-[9px] tracking-[0.12em] text-[#84958F]">{label}</p>
+          [String(stats.wins), 'Плюс', 'text-[#00E58A]'],
+          [String(stats.losses), 'Мінус', 'text-rose-200'],
+          [String(stats.covers), 'Перекриття', 'text-[#F5F7F6]'],
+        ].map(([value, label, color]) => (
+          <div key={label} className="border border-white/10 bg-[#070d0b] px-2 py-3 text-center">
+            <p className={`font-sharp text-2xl leading-none ${color}`}>{value}</p>
+            <p className="mt-2 text-[9px] tracking-[0.14em] text-[#84958F]">{label}</p>
           </div>
         ))}
       </div>
-      <p className="text-[11px] tracking-[0.14em] text-[#84958F]">Перекриттів: {stats.covers}</p>
       {rows.length === 0 ? (
         <div className="border border-dashed border-white/15 px-4 py-8 text-center text-sm text-[#84958F]">
           За цей період позначених угод немає.
         </div>
       ) : rows.map((item) => (
-        <div key={item.id} className="border border-white/10 bg-[#06140F] px-4 py-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-[#F5F7F6]">{item.symbol}</p>
-            <p className={`text-[11px] ${item.result === 'loss' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
-              {item.result === 'win' ? 'Плюс' : item.result === 'loss' ? 'Мінус' : 'Перекриття'}
+        <div key={item.id} className="flex items-center justify-between border border-white/10 bg-[#06140F] px-4 py-3">
+          <div>
+            <p className="font-sans text-sm font-bold tracking-[0.02em] text-[#F5F7F6]">{item.symbol}</p>
+            <p className="mt-1 text-[11px] text-[#84958F]">
+              {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe}
             </p>
           </div>
-          <p className="mt-1 text-[11px] text-[#84958F]">
-            {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe}
+          <p className={`font-sharp text-[12px] tracking-[0.12em] ${item.result === 'loss' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
+            {item.result === 'win' ? 'ПЛЮС' : item.result === 'loss' ? 'МІНУС' : 'ПЕРЕКРИТТЯ'}
           </p>
         </div>
       ))}
@@ -106,6 +142,7 @@ function JournalBoard({ journal }: { journal: ClubTrade[] }) {
 export function StatsPage({ journal }: { journal: ClubTrade[] }) {
   return (
     <div className="space-y-3">
+      <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">КЛУБ ДАМІРА</p>
       <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">СТАТИСТИКА</h2>
       <JournalBoard journal={journal} />
     </div>
