@@ -7,7 +7,7 @@ import { MarketDataDebug } from './pages/MarketDataDebug';
 import { useAppStore } from './store/useAppStore';
 import { useTelegram } from './hooks/useTelegram';
 import { api, setTelegramProfile, type AccessStatus } from './services/api';
-import { initTelegramWebApp } from './services/telegram';
+import { getTelegramInitData, initTelegramWebApp } from './services/telegram';
 import { loadRuntimeConfig } from './services/runtime-config';
 
 function AppRouter() {
@@ -21,7 +21,7 @@ function AppRouter() {
     if (showLoader) setLoading(true);
     setApiError('');
     try {
-      setTelegramProfile(user.id, user.firstName, user.username);
+      setTelegramProfile(user.id, user.firstName, user.username, getTelegramInitData());
       await api.health();
       await api.sync();
       const access = await api.getAccessStatus();

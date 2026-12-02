@@ -1,7 +1,18 @@
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../db.js';
+import { verifyTelegramInitData } from '../services/telegram-init.js';
 
 export async function resolveTelegramUser(req: Request, res: Response, next: NextFunction) {
+  const initData = req.headers['x-telegram-init-data'];
+  if (typeof initData === 'string' && initData.length > 0) {
+    const token = process.env.BOT_TOKEN ?? '';
+    const verified = token ? verifyTelegramInitData(initData, token) : null;
+    if (!verified) {
+      return res.status(401).json({ error: 'Telegram initData rejected' });
+    }
+    req.headers['x-telegram-id'] = String(verified.id);
+  }
+
   const telegramId = req.headers['x-telegram-id'] || req.query.telegramId || req.body?.telegramId;
   if (!telegramId) return next();
 

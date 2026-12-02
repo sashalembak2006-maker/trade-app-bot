@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { clubJournalStats, readClubJournal, subscribeClubJournal, type ClubTrade } from '../services/club-journal';
+import { readClubJournal, subscribeClubJournal, type ClubTrade } from '../services/club-journal';
 import { motion } from 'framer-motion';
 import type { AccessStatus } from '../services/api';
 import { AccessGate } from './AccessGate';
@@ -7,22 +7,18 @@ import { WelcomeSplash, hasSeenWelcome } from '../components/onboarding/WelcomeS
 import { GoldBackground } from '../components/layout/GoldBackground';
 import { GoldParticles } from '../components/layout/GoldParticles';
 import { Header } from '../components/layout/Header';
-import { ExpandableSection } from '../components/ui/ExpandableSection';
 import { ActivesSection } from '../components/sections/ActivesSection';
-import { LearningSection } from '../components/sections/LearningSection';
-import { CalculatorSection } from '../components/sections/CalculatorSection';
-import { NewsSection } from '../components/sections/NewsSection';
-import { IndicatorsSection } from '../components/sections/IndicatorsSection';
-import { MarketAnalysisSection } from '../components/sections/MarketAnalysisSection';
 import { SignalModal } from '../components/signal/SignalModal';
 import { VipModal } from '../components/vip/VipModal';
+import { HomeDashboard, type ClubTab } from '../components/club/HomeDashboard';
+import { AiScreenPage, AiSignalsPage, CommunityPage, LearnPage, ProfilePage, SignalsPage } from '../components/club/ClubPages';
 import { useAppStore } from '../store/useAppStore';
-import { useT } from '../i18n/translations';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { api } from '../services/api';
 import { logger } from '../services/logger';
+import { getLiveTelegramUser } from '../services/telegram';
 
-type AppTab = 'market' | 'learn' | 'profile';
+type AppTab = ClubTab;
 
 interface MainAppProps {
   limited?: boolean;
@@ -33,14 +29,14 @@ interface MainAppProps {
 }
 
 export function MainApp({ limited = false, access, telegramId, apiError, onRefreshAccess }: MainAppProps) {
-  const { language, setAssets, setMarketStatus, accessStatus, userProfile, setShowVipModal } = useAppStore();
+  const { language, setLanguage, setAssets, setMarketStatus, accessStatus, userProfile, assets, marketStatus, setShowVipModal } = useAppStore();
   const [showRegistration, setShowRegistration] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
-  const [tab, setTab] = useState<AppTab>('market');
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const [tab, setTab] = useState<AppTab>('home');
+  const liveUser = getLiveTelegramUser();
   const [journal, setJournal] = useState<ClubTrade[]>(() => readClubJournal());
   const effectiveLimited = limited || !accessStatus?.hasAppAccess;
-  const stats = clubJournalStats(journal);
-  const t = useT(language);
   useWebSocket();
 
   useEffect(() => {
@@ -124,8 +120,11 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
   }, [setMarketStatus]);
 
   const tabs: { id: AppTab; label: string }[] = [
+    { id: 'home', label: 'Головна' },
     { id: 'market', label: 'Ринок' },
-    { id: 'learn', label: 'Зал' },
+    { id: 'signals', label: 'Сигнали' },
+    { id: 'screen', label: 'Screen' },
+    { id: 'learn', label: 'Навчання' },
     { id: 'profile', label: 'Профіль' },
   ];
 
@@ -142,65 +141,44 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
       <GoldParticles />
 
       <div className="relative z-10 mx-auto min-h-full w-full max-w-[430px]">
-        <Header />
+        {tab === 'market' && <Header />}
         <main className="px-4 py-4 pb-28">
+          {tab === 'home' && (
+            <HomeDashboard
+              firstName={liveUser?.firstName ?? null}
+              assets={assets}
+              updatedAt={marketStatus?.lastUpdate ?? null}
+              language={language}
+              onLanguage={() => setLanguage(language === 'uk' ? 'en' : 'uk')}
+              onOpen={setTab}
+              noticesOpen={noticesOpen}
+              onToggleNotices={() => setNoticesOpen((open) => !open)}
+            />
+          )}
           {tab === 'market' && (
             <motion.div key="market" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-              <p className="mb-3 font-serif text-lg text-emerald-50/90">Оберіть пару</p>
+              <p className="mb-3 font-serif text-lg text-emerald-50/90">Ринок</p>
               <ActivesSection />
             </motion.div>
           )}
-          {tab === 'learn' && (
-            <motion.div key="learn" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
-              <p className="font-serif text-lg text-emerald-50/90">Зал</p>
-              <ExpandableSection id="learning" title={t.learning}><LearningSection /></ExpandableSection>
-              <ExpandableSection id="analysis" title={t.analysis}><MarketAnalysisSection /></ExpandableSection>
-              <ExpandableSection id="indicators" title={t.indicators}><IndicatorsSection /></ExpandableSection>
-              <ExpandableSection id="news" title={t.news}><NewsSection /></ExpandableSection>
-              <ExpandableSection id="calculator" title={t.calculator}><CalculatorSection /></ExpandableSection>
-            </motion.div>
-          )}
+          {tab === 'signals' && <SignalsPage journal={journal} onMarket={() => setTab('market')} />}
+          {tab === 'ai' && <AiSignalsPage />}
+          {tab === 'screen' && <AiScreenPage assets={assets} />}
+          {tab === 'learn' && <LearnPage />}
+          {tab === 'community' && <CommunityPage />}
           {tab === 'profile' && (
             <motion.div key="profile" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
-              <p className="font-serif text-lg text-emerald-50/90">Профіль</p>
-              <div className="glass rounded-3xl p-5">
-                <p className="font-display text-xs tracking-[0.28em] text-prime-gold">КЛУБ ДАМІРА</p>
-                <p className="mt-2 text-sm text-slate-300">{userProfile?.firstName ?? 'Гість'}</p>
-                <p className="mt-1 text-[11px] text-slate-500">Статус: {accessStatus?.status ?? '—'}</p>
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-2xl bg-black/30 p-3">
-                    <p className="font-display text-xl text-emerald-100">{stats.wins}</p>
-                    <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">зайшло</p>
-                  </div>
-                  <div className="rounded-2xl bg-black/30 p-3">
-                    <p className="font-display text-xl text-emerald-100">{stats.covers}</p>
-                    <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">перекриття</p>
-                  </div>
-                  <div className="rounded-2xl bg-black/30 p-3">
-                    <p className="font-display text-xl text-emerald-100">{stats.hitRate}%</p>
-                    <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">точність</p>
-                  </div>
-                </div>
-                {journal.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    {journal.slice(0, 5).map((item) => (
-                      <div key={item.id} className="flex items-center justify-between rounded-2xl bg-black/25 px-3 py-2 text-[11px]">
-                        <span className="text-slate-300">{item.symbol}</span>
-                        <span className={item.result === 'win' ? 'text-emerald-300' : 'text-emerald-100/70'}>
-                          {item.result === 'win' ? 'Зайшла' : 'Перекриття'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowVipModal(true)}
-                  className="btn-gold mt-4 w-full rounded-2xl py-3 text-sm"
-                >
-                  VIP доступ
-                </button>
-              </div>
+              <ProfilePage
+                liveUser={liveUser}
+                profile={userProfile}
+                access={accessStatus}
+                journal={journal}
+                onLanguage={() => setLanguage(language === 'uk' ? 'en' : 'uk')}
+                languageLabel={language === 'uk' ? 'Українська' : 'English'}
+              />
+              <button type="button" onClick={() => setShowVipModal(true)} className="btn-gold w-full rounded-2xl py-3 text-sm">
+                VIP доступ
+              </button>
               {effectiveLimited && (
                 <div className="rounded-3xl border border-white/10 bg-black/30 p-4 text-xs text-slate-300">
                   <p className="font-semibold text-emerald-100">Доступ до сигналів</p>
@@ -236,7 +214,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
           )}
         </main>
         <nav className="fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-[430px] border-t border-emerald-300/15 bg-[#02140e]/95 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl">
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-6 gap-0.5">
             {tabs.map((item) => {
               const active = tab === item.id;
               return (
@@ -244,7 +222,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`rounded-2xl py-2.5 text-[11px] font-semibold tracking-wide ${
+                  className={`rounded-xl py-2 text-[8px] font-semibold leading-tight ${
                     active ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-500'
                   }`}
                 >

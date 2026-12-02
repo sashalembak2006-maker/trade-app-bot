@@ -11,11 +11,13 @@ function getApiBase(): string {
 let telegramId: string | null = null;
 let telegramFirstName: string | null = null;
 let telegramUsername: string | null = null;
+let telegramInitData: string | null = null;
 
-export function setTelegramProfile(id: number, firstName: string, username?: string) {
+export function setTelegramProfile(id: number, firstName: string, username?: string, initData?: string) {
   telegramId = String(id);
   telegramFirstName = firstName;
   telegramUsername = username ?? null;
+  telegramInitData = initData || null;
 }
 
 export function getTelegramProfile() {
@@ -31,6 +33,7 @@ function headers(): HeadersInit {
   if (telegramId) h['x-telegram-id'] = telegramId;
   if (telegramFirstName) h['x-telegram-first-name'] = headerValue(telegramFirstName);
   if (telegramUsername) h['x-telegram-username'] = headerValue(telegramUsername);
+  if (telegramInitData) h['x-telegram-init-data'] = telegramInitData;
   return h;
 }
 

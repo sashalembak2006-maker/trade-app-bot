@@ -5,7 +5,7 @@ import { api } from '../../services/api';
 import type { AssetCategory } from '../../types';
 import { AssetRow } from './AssetRow';
 
-const CATEGORIES: (AssetCategory | 'favorite' | 'all')[] = ['all', 'forex_otc', 'favorite'];
+const CATEGORIES: (AssetCategory | 'favorite' | 'all')[] = ['all', 'forex_otc', 'forex', 'crypto', 'commodities', 'favorite'];
 
 async function focusAndFetchPrice(symbol: string): Promise<number | null> {
   for (let i = 0; i < 6; i++) {

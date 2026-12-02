@@ -18,13 +18,13 @@ export function initTelegramWebApp(): void {
   if (!wa) return;
   wa.ready();
   wa.expand();
-  wa.setHeaderColor('#0a0a12');
-  wa.setBackgroundColor('#0a0a12');
+  wa.setHeaderColor('#020806');
+  wa.setBackgroundColor('#020806');
 }
 
-export function getTelegramUser(): TelegramUser {
+export function getLiveTelegramUser(): TelegramUser | null {
   const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
-  if (!u) return DEMO;
+  if (!u?.id || !u.first_name) return null;
   return {
     id: u.id,
     firstName: u.first_name,
@@ -33,6 +33,14 @@ export function getTelegramUser(): TelegramUser {
     photoUrl: u.photo_url,
     isPremium: u.is_premium,
   };
+}
+
+export function getTelegramInitData(): string {
+  return window.Telegram?.WebApp?.initData ?? '';
+}
+
+export function getTelegramUser(): TelegramUser {
+  return getLiveTelegramUser() ?? DEMO;
 }
 
 export function hapticFeedback(type: 'light' | 'medium' | 'heavy' = 'light'): void {
