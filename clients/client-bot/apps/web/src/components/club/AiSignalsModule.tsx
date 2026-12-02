@@ -7,6 +7,9 @@ import { CandleChart } from './CandleChart';
 import type { CandleBar } from '../../services/market-candles';
 import { recordClubTrade } from '../../services/club-journal';
 import { timeframeToMs } from '../../utils/signal-settlement';
+import { useAppStore } from '../../store/useAppStore';
+import { clubCopy } from '../../i18n/club-copy';
+import { phrase } from '../../i18n/phrases';
 
 const FEATURED = ['EUR/USD OTC', 'GBP/USD OTC', 'USD/JPY OTC', 'AUD/USD OTC', 'EUR/GBP OTC', 'BTC/USD OTC', 'GOLD OTC'];
 
@@ -30,8 +33,6 @@ const STAGES = [
   { kicker: 'AI DECISION', title: 'Рішення' },
   { kicker: 'SIGNAL GENERATED', title: 'Сигнал' },
 ];
-const COVER_LABEL = ['Перекриття 1', 'Перекриття 2', 'Перекриття 3'];
-
 const MIN_MS = 5000;
 const ENTRY_MS = 5000;
 const COVER_MS = 2200;
@@ -219,6 +220,9 @@ function DealTimer({ seconds, total, sell }: { seconds: number; total: number; s
 }
 
 export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset[]; onBack: () => void; onOpenStats?: () => void }) {
+  const language = useAppStore((state) => state.language);
+  const copy = clubCopy(language);
+  const ai = copy.ai;
   const inputRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const applyFileRef = useRef<(file: File) => void>(() => {});
@@ -307,11 +311,11 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const onFile = (next: File | null) => {
     if (!next) return;
     if (!isChartImage(next)) {
-      setError('Потрібне фото: файл JPG, PNG, WEBP або вставка з буфера.');
+      setError(ai.needPhoto);
       return;
     }
     if (next.size > MAX_BYTES) {
-      setError('Фото більше за 10 МБ.');
+      setError(ai.tooBig);
       return;
     }
     if (preview) URL.revokeObjectURL(preview);
@@ -375,7 +379,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     if (!file || !preview || busy.current) return;
     busy.current = true;
     try {
-      const next = await runScan('Аналіз фото', MIN_MS);
+      const next = await runScan(ai.scan, MIN_MS);
       const at = new Date().toISOString();
       if (next.status === 'signal' && next.direction) {
         setHistory(saveChartAnalysis({
@@ -384,14 +388,14 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
           direction: next.direction,
           strength: dealStrength(next),
           expiration: tfLabel,
-          summary: next.direction === 'BUY' ? 'Вгору' : 'Вниз',
+          summary: next.direction === 'BUY' ? copy.up : copy.down,
           at,
           thumb: await thumbFromFile(file),
         }));
       }
       openDeal(next, at, 0);
     } catch {
-      setError('Це фото не відкрилось. Надішли інший знімок графіка.');
+      setError(ai.photoFailed);
       setScreen('invite');
     } finally {
       busy.current = false;
@@ -428,7 +432,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     busy.current = true;
     const nextCover = cover + 1;
     try {
-      const next = await runScan(COVER_LABEL[cover] ?? 'Перекриття', COVER_MS);
+      const next = await runScan(copy.coverN(cover + 1), COVER_MS);
       const fresh = next.status === 'signal' && next.direction ? next : report;
       openDeal(fresh, new Date().toISOString(), nextCover);
     } catch {
@@ -452,9 +456,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   return (
     <div className="space-y-4">
       <header className="flex items-center justify-between">
-        <button type="button" onClick={goBack} className="grid h-10 w-10 place-items-center rounded-full border border-white/10 text-lg text-[#F5F7F6]" aria-label="Назад">‹</button>
-        <p className="font-display text-sm tracking-[0.22em] text-[#F5F7F6]">AI СИГНАЛИ</p>
-        <button type="button" onClick={() => setScreen('history')} className="grid h-10 w-10 place-items-center rounded-full border border-[#00E58A]/30 text-[#00E58A]" aria-label="Історія">
+        <button type="button" onClick={goBack} className="grid h-10 w-10 place-items-center rounded-full border border-white/10 text-lg text-[#F5F7F6]" aria-label={copy.back}>‹</button>
+        <p className="font-display text-sm tracking-[0.22em] text-[#F5F7F6]">{ai.title}</p>
+        <button type="button" onClick={() => setScreen('history')} className="grid h-10 w-10 place-items-center rounded-full border border-[#00E58A]/30 text-[#00E58A]" aria-label={ai.historyAria}>
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="12" r="8" /><path d="M12 8v5l3 2" strokeLinecap="round" /></svg>
         </button>
       </header>
@@ -462,9 +466,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
       <AnimatePresence mode="wait">
         {screen === 'history' && (
           <motion.div key="history" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-2">
-            <h2 className="font-serif text-2xl text-[#F5F7F6]">Історія</h2>
+            <h2 className="font-serif text-2xl text-[#F5F7F6]">{ai.history}</h2>
             {history.length === 0 ? (
-              <p className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">Ще немає розібраних фото.</p>
+              <p className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">{ai.noHistory}</p>
             ) : history.map((item) => (
               <div key={item.id} className="flex gap-3 rounded-2xl border border-white/10 bg-[#06140F] p-3">
                 {item.thumb ? <img src={item.thumb} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <div className="h-16 w-16 rounded-xl bg-black/40" />}
@@ -472,7 +476,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate font-sans text-sm font-bold tracking-[0.02em] text-[#F5F7F6]">{item.asset}</p>
                     <p className={`text-[11px] ${item.direction === 'SELL' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
-                      {item.direction === 'SELL' ? 'Вниз' : item.direction === 'BUY' ? 'Вгору' : 'Без угоди'}
+                      {item.direction === 'SELL' ? copy.down : item.direction === 'BUY' ? copy.up : ai.noDeal}
                       {item.strength != null ? ` · ${item.strength}%` : ''}
                     </p>
                   </div>
@@ -486,8 +490,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
         {screen === 'invite' && (
           <motion.div key="invite" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
             <div>
-              <h2 className="font-serif text-[1.7rem] leading-tight text-[#F5F7F6]">Надішли фото графіка</h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#84958F]">Після кнопки «Зробити аналіз» поставлю угоду: вгору або вниз, з таймером і силою.</p>
+              <h2 className="font-serif text-[1.7rem] leading-tight text-[#F5F7F6]">{ai.sendTitle}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{ai.sendText}</p>
             </div>
 
             {!preview ? (
@@ -502,9 +506,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               >
                 <motion.span className="pointer-events-none absolute inset-3 rounded-[22px] border border-[#00E58A]/25" animate={{ opacity: [0.35, 0.9, 0.35] }} transition={{ duration: 2.4, repeat: Infinity }} />
                 <span className="relative mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#00E58A]/40 bg-[#00E58A]/10 text-2xl text-[#00E58A]">↑</span>
-                <p className="relative mt-4 font-serif text-xl text-[#F5F7F6]">Надіслати фото</p>
-                <p className="relative mt-1 text-[12px] text-[#84958F]">Файл, Ctrl+V або перетягни сюди</p>
-                <p className="relative mt-1 text-[12px] text-[#84958F]">JPG, PNG або WEBP · до 10 МБ</p>
+                <p className="relative mt-4 font-serif text-xl text-[#F5F7F6]">{ai.sendBtn}</p>
+                <p className="relative mt-1 text-[12px] text-[#84958F]">{ai.sendHint}</p>
+                <p className="relative mt-1 text-[12px] text-[#84958F]">{ai.sendFormats}</p>
               </button>
             ) : (
               <div
@@ -515,13 +519,13 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                 onDrop={(event) => { event.preventDefault(); setDragOver(false); onFile(event.dataTransfer.files?.[0] ?? null); }}
               >
                 <button type="button" onClick={() => setZoom(true)} className="block w-full">
-                  <img src={preview} alt="Фото графіка" className="max-h-72 w-full bg-black/50 object-contain" />
+                  <img src={preview} alt={ai.photoAlt} className="max-h-72 w-full bg-black/50 object-contain" />
                 </button>
                 <div className="flex gap-2 p-3">
-                  <button type="button" onClick={() => inputRef.current?.click()} className="flex-1 rounded-2xl border border-white/10 py-2.5 text-xs text-[#F5F7F6]">Інший файл</button>
-                  <button type="button" onClick={clearPhoto} className="flex-1 rounded-2xl border border-white/10 py-2.5 text-xs text-rose-200">Прибрати</button>
+                  <button type="button" onClick={() => inputRef.current?.click()} className="flex-1 rounded-2xl border border-white/10 py-2.5 text-xs text-[#F5F7F6]">{ai.otherFile}</button>
+                  <button type="button" onClick={clearPhoto} className="flex-1 rounded-2xl border border-white/10 py-2.5 text-xs text-rose-200">{ai.remove}</button>
                 </div>
-                <p className="px-3 pb-3 text-center text-[11px] text-[#84958F]">Ctrl+V замінить це фото</p>
+                <p className="px-3 pb-3 text-center text-[11px] text-[#84958F]">{ai.pasteHint}</p>
               </div>
             )}
             <input ref={inputRef} type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp" className="hidden" onChange={(event) => { onFile(event.target.files?.[0] ?? null); event.target.value = ''; }} />
@@ -529,10 +533,10 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
 
             <button type="button" onClick={() => setPairOpen(true)} className="flex w-full items-center justify-between rounded-[24px] border border-white/10 bg-[#06140F] px-4 py-4 text-left">
               <span>
-                <span className="block text-[10px] uppercase tracking-[0.16em] text-[#84958F]">Пара на фото</span>
+                <span className="block text-[10px] uppercase tracking-[0.16em] text-[#84958F]">{ai.pairOnPhoto}</span>
                 <span className="mt-1 block font-sans text-xl font-bold tracking-[0.03em] text-[#F5F7F6]">{asset}</span>
               </span>
-              <span className="rounded-full border border-[#00E58A]/40 px-3 py-1 text-[11px] text-[#00E58A]">Змінити</span>
+              <span className="rounded-full border border-[#00E58A]/40 px-3 py-1 text-[11px] text-[#00E58A]">{ai.change}</span>
             </button>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {FEATURED.map((symbol) => (
@@ -543,18 +547,18 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Час угоди</p>
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">{ai.dealDuration}</p>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {TIMEFRAMES.map((item) => (
                   <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`border py-2.5 font-sharp text-[12px] tracking-[0.04em] ${timeframe === item.id ? 'border-[#00E58A] bg-[#00E58A]/10 text-[#00E58A] shadow-[0_0_16px_rgba(0,229,138,0.16)]' : 'border-white/10 text-[#84958F]'}`}>
-                    {item.label}
+                    {copy.tf[item.id as keyof typeof copy.tf] ?? item.label}
                   </button>
                 ))}
               </div>
             </div>
 
             <button type="button" disabled={!file} onClick={() => void run()} className="w-full rounded-[22px] bg-[#00E58A] py-4 text-sm font-semibold tracking-[0.12em] text-[#04140e] shadow-[0_10px_30px_rgba(0,229,138,0.25)] disabled:bg-[#12352a] disabled:text-[#84958F] disabled:shadow-none">
-              ЗРОБИТИ АНАЛІЗ
+              {ai.analyze}
             </button>
           </motion.div>
         )}
@@ -580,8 +584,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             <div className="relative px-4 pb-5 pt-1">
               <div className="flex items-end justify-between">
                 <div>
-                  <p className="text-[10px] tracking-[0.28em] text-[#00E58A]">{STAGES[stage]?.kicker ?? scanTitle}</p>
-                  <p className="font-sharp mt-1 text-2xl tracking-wide text-[#F5F7F6]">{STAGES[stage]?.title}</p>
+                  <p className="text-[10px] tracking-[0.28em] text-[#00E58A]">{ai.stages[stage]?.kicker ?? scanTitle}</p>
+                  <p className="font-sharp mt-1 text-2xl tracking-wide text-[#F5F7F6]">{ai.stages[stage]?.title}</p>
                 </div>
               </div>
               <div className="mt-3 h-[2px] bg-white/10">
@@ -595,10 +599,10 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
           <motion.div key="result" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
             {!report.direction ? (
               <div className="border border-white/15 bg-[#070d0b] px-4 py-6">
-                <p className="font-sharp text-2xl tracking-wide text-[#F5F7F6]">Свічки не відділились</p>
-                <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{report.summary}</p>
-                <p className="mt-3 text-sm text-[#F5F7F6]">Ринок: {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : '—'}</p>
-                <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Новий аналіз</button>
+                <p className="font-sharp text-2xl tracking-wide text-[#F5F7F6]">{ai.candlesFailed}</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{phrase(language, report.summary)}</p>
+                <p className="mt-3 text-sm text-[#F5F7F6]">{ai.marketPrice}: {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : '—'}</p>
+                <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">{ai.newAnalysisBtn}</button>
               </div>
             ) : phase === 'won' || phase === 'loss' ? (
               <div className={`border px-4 py-10 text-center ${phase === 'won' ? 'border-[#00E58A]/40 bg-[#04110c] shadow-[0_0_48px_rgba(0,229,138,0.16)]' : 'border-rose-300/30 bg-[#12080b]'}`}>
@@ -611,14 +615,14 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-rose-300/50 text-3xl text-rose-200">×</motion.div>
                 )}
                 <p className={`font-sharp mt-5 text-3xl tracking-[0.08em] ${phase === 'won' ? 'text-[#00E58A]' : 'text-rose-100'}`}>
-                  {phase === 'won' ? 'УГОДА ЗАЙШЛА' : 'УГОДА НЕ ЗАЙШЛА'}
+                  {phase === 'won' ? copy.dealHit : copy.dealMiss}
                 </p>
-                <p className="mt-2 text-[11px] tracking-[0.2em] text-[#84958F]">Результат додано до статистики</p>
-                <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? 'Вниз' : 'Вгору'} · {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : ''}</p>
-                {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">Перекриттів: {cover}</p>}
+                <p className="mt-2 text-[11px] tracking-[0.2em] text-[#84958F]">{ai.resultAdded}</p>
+                <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? copy.down : copy.up} · {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : ''}</p>
+                {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">{copy.coversCount(cover)}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">НОВИЙ АНАЛІЗ</button>
-                  <button type="button" onClick={() => onOpenStats?.()} className="bg-[#00E58A] py-3 text-[11px] tracking-[0.12em] text-[#04140e]">СТАТИСТИКА</button>
+                  <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">{ai.newAnalysis}</button>
+                  <button type="button" onClick={() => onOpenStats?.()} className="bg-[#00E58A] py-3 text-[11px] tracking-[0.12em] text-[#04140e]">{ai.statistics}</button>
                 </div>
               </div>
             ) : (
@@ -628,8 +632,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   <div className="px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className={cover > 0 ? 'text-[10px] tracking-[0.22em] text-[#84958F]' : 'font-sans text-[13px] font-bold tracking-[0.04em] text-[#F5F7F6]'}>{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
-                        <p className="mt-1 text-[10px] tracking-[0.14em] text-[#84958F]">Ринок</p>
+                        <p className={cover > 0 ? 'text-[10px] tracking-[0.22em] text-[#84958F]' : 'font-sans text-[13px] font-bold tracking-[0.04em] text-[#F5F7F6]'}>{cover > 0 ? copy.coverN(cover) : asset}</p>
+                        <p className="mt-1 text-[10px] tracking-[0.14em] text-[#84958F]">{copy.marketWord}</p>
                         <motion.p
                           initial={{ opacity: 0, y: 6 }}
                           animate={{ opacity: 1, y: 0 }}
@@ -640,16 +644,16 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                       </div>
                       <div className="pt-4 text-right">
                         <p className={`font-sharp text-[1.35rem] leading-none tracking-[0.12em] ${sell ? 'text-rose-300' : 'text-[#00E58A]'}`}>
-                          {sell ? 'ВНИЗ' : 'ВГОРУ'}
+                          {sell ? copy.downCaps : copy.upCaps}
                         </p>
-                        <p className="mt-2 text-[11px] text-[#84958F]">Сила {strength}%</p>
+                        <p className="mt-2 text-[11px] text-[#84958F]">{copy.strength(strength ?? 60)}</p>
                       </div>
                     </div>
-                    <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{report.summary}</p>
+                    <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{sell ? copy.entryDown : copy.entryUp}</p>
                     <p className="mt-2 text-[11px] text-[#84958F]">{tfLabel} · {pragueStamp(analyzedAt)}</p>
                     {(phase === 'entry' || phase === 'live') && (
                       <div className="mt-3">
-                        <p className="mb-2 text-[10px] tracking-[0.2em] text-[#84958F]">{phase === 'entry' ? 'ТОЧКА ВХОДУ · 5 С' : 'ЧАС УГОДИ'}</p>
+                        <p className="mb-2 text-[10px] tracking-[0.2em] text-[#84958F]">{phase === 'entry' ? copy.entryPoint : copy.dealTime}</p>
                         <DealTimer seconds={secondsLeft} total={timerTotal} sell={sell} />
                       </div>
                     )}
@@ -658,40 +662,40 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
 
                 {phase === 'choice' && (
                   <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => mark('win')} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.12em] text-[#04140e]">УГОДА ЗАЙШЛА</button>
+                    <button type="button" onClick={() => mark('win')} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.12em] text-[#04140e]">{copy.dealHit}</button>
                     {cover < 3 ? (
-                      <button type="button" onClick={() => void startCover()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">{COVER_LABEL[cover]}</button>
+                      <button type="button" onClick={() => void startCover()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">{copy.coverN(cover + 1)}</button>
                     ) : (
-                      <button type="button" onClick={() => mark('loss')} className="border border-rose-300/50 py-4 font-sharp text-sm tracking-[0.06em] text-rose-100">УГОДА НЕ ЗАЙШЛА</button>
+                      <button type="button" onClick={() => mark('loss')} className="border border-rose-300/50 py-4 font-sharp text-sm tracking-[0.06em] text-rose-100">{copy.dealMiss}</button>
                     )}
                   </div>
                 )}
 
                 {liveBars.length >= 2 && (
                   <div className="overflow-hidden border border-white/10 bg-[#070d0b]">
-                    <p className="px-3 pt-3 text-[10px] tracking-[0.16em] text-[#84958F]">Свічки зі знімка</p>
+                    <p className="px-3 pt-3 text-[10px] tracking-[0.16em] text-[#84958F]">{ai.candles}</p>
                     <CandleChart bars={liveBars} resetKey={`${analyzedAt}:${cover}`} className="h-56" marker={report.direction} sell={sell} />
                   </div>
                 )}
 
                 <section className="border border-white/10 bg-[#070d0b] px-4 py-3">
-                  <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">РОЗБІР</p>
+                  <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">{ai.breakdown}</p>
                   <div className="mt-2 space-y-1">
                     {report.factors.filter((factor) => factor.group !== 'indicator').slice(0, 4).map((factor) => (
-                      <p key={factor.title} className="text-[12px] text-[#d7ebe3]">{factor.title} · {factor.result}</p>
+                      <p key={factor.title} className="text-[12px] text-[#d7ebe3]">{phrase(language, factor.title)} · {phrase(language, factor.result)}</p>
                     ))}
                   </div>
-                  <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{report.summary}</p>
+                  <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{sell ? copy.entryDown : copy.entryUp}</p>
                   {report.indicators.some((item) => item.value !== 'немає на знімку') && (
                     <>
                       <div className="mt-3 flex flex-wrap gap-1.5">
                         {report.indicators.filter((item) => item.value !== 'немає на знімку').map((item) => (
                           <span key={item.name} className="border border-white/10 px-2 py-1 text-[10px] tracking-wide text-[#F5F7F6]">
-                            {item.name} {item.value}
+                            {item.name} {phrase(language, item.value)}
                           </span>
                         ))}
                       </div>
-                      <p className="mt-2 text-[10px] text-[#84958F]">Лише з видимих свічок на знімку.</p>
+                      <p className="mt-2 text-[10px] text-[#84958F]">{ai.visibleOnly}</p>
                     </>
                   )}
                 </section>
@@ -705,10 +709,10 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3">
           <div className="max-h-[78vh] w-full max-w-[430px] overflow-hidden rounded-[28px] border border-[#00E58A]/25 bg-[#06140F]">
             <div className="flex items-center justify-between px-4 pt-4">
-              <p className="font-serif text-xl text-[#F5F7F6]">Пара на фото</p>
-              <button type="button" onClick={() => setPairOpen(false)} className="text-sm text-[#84958F]">Закрити</button>
+              <p className="font-serif text-xl text-[#F5F7F6]">{ai.pairOnPhoto}</p>
+              <button type="button" onClick={() => setPairOpen(false)} className="text-sm text-[#84958F]">{copy.close}</button>
             </div>
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Знайти пару" className="mx-4 mt-3 w-[calc(100%-2rem)] rounded-2xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-[#F5F7F6] outline-none" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={ai.findPair} className="mx-4 mt-3 w-[calc(100%-2rem)] rounded-2xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-[#F5F7F6] outline-none" />
             <div className="mt-3 max-h-[52vh] space-y-1 overflow-y-auto px-3 pb-4">
               {filtered.map((symbol) => (
                 <button key={symbol} type="button" onClick={() => { setAsset(symbol); setPairOpen(false); setQuery(''); }} className={`flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left text-sm ${symbol === asset ? 'bg-[#00E58A]/15 text-[#00E58A]' : 'text-[#F5F7F6]'}`}>
@@ -723,7 +727,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
 
       {zoom && preview && (
         <button type="button" onClick={() => setZoom(false)} className="fixed inset-0 z-[120] flex items-center justify-center bg-black/92 p-4">
-          <img src={preview} alt="Фото на весь екран" className="max-h-full max-w-full object-contain" />
+          <img src={preview} alt={ai.zoomAlt} className="max-h-full max-w-full object-contain" />
         </button>
       )}
     </div>

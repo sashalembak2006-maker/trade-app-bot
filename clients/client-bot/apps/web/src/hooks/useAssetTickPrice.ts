@@ -2,28 +2,35 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
 import { useAppStore } from '../store/useAppStore';
 import { isPlausibleAssetPrice } from '../utils/price-validation';
+import { glidePrice } from '../utils/smooth-quote';
 
-/** Poll /api/ticks + PO price from bridge list (scan/catalog — real, not fake). */
+/** Poll /api/ticks and glide the quote so a single print cannot leap. */
 export function useAssetTickPrice(
   symbol: string,
   seedPayout: number,
   bridgePrice: number | null,
 ): { price: number | null; payout: number; live: boolean } {
-  const [price, setPrice] = useState<number | null>(
-    bridgePrice != null && isPlausibleAssetPrice(bridgePrice, symbol) ? bridgePrice : null,
-  );
+  const seed =
+    bridgePrice != null && isPlausibleAssetPrice(bridgePrice, symbol) ? bridgePrice : null;
+  const [price, setPrice] = useState<number | null>(seed);
   const [payout, setPayout] = useState(seedPayout);
   const [live, setLive] = useState(false);
   const sinceRef = useRef(0);
+  const shownRef = useRef<number | null>(seed);
+  const bridgeRef = useRef(bridgePrice);
+  bridgeRef.current = bridgePrice;
 
   useEffect(() => {
     sinceRef.current = 0;
-    const seed =
-      bridgePrice != null && isPlausibleAssetPrice(bridgePrice, symbol) ? bridgePrice : null;
-    setPrice(seed);
+    const next = bridgeRef.current != null && isPlausibleAssetPrice(bridgeRef.current, symbol) ? bridgeRef.current : null;
+    shownRef.current = next;
+    setPrice(next);
     setLive(false);
+  }, [symbol]);
+
+  useEffect(() => {
     setPayout(seedPayout);
-  }, [symbol, seedPayout, bridgePrice]);
+  }, [seedPayout]);
 
   const selectedSymbol = useAppStore((s) => s.selectedAsset?.symbol);
   const isFocused = selectedSymbol === symbol;
@@ -36,10 +43,18 @@ export function useAssetTickPrice(
   useEffect(() => {
     let cancelled = false;
 
+    const commit = (next: number, liveFlag: boolean) => {
+      const value = glidePrice(symbol, shownRef.current, next);
+      if (value == null) return;
+      shownRef.current = value;
+      setLive(liveFlag);
+      setPrice(value);
+    };
+
     const applyBridge = () => {
-      if (bridgePrice != null && isPlausibleAssetPrice(bridgePrice, symbol)) {
-        setLive(false);
-        setPrice(bridgePrice);
+      const current = bridgeRef.current;
+      if (current != null && isPlausibleAssetPrice(current, symbol)) {
+        commit(current, false);
       }
     };
 
@@ -52,44 +67,38 @@ export function useAssetTickPrice(
         if (cancelled) return;
         if (data.payout != null) setPayout(data.payout);
         if (data.display != null && isPlausibleAssetPrice(data.display, symbol)) {
-          setLive(Boolean(data.live));
-          setPrice(data.display);
+          commit(data.display, Boolean(data.live));
           return;
         }
         if (data.live && data.latest != null && isPlausibleAssetPrice(data.latest, symbol)) {
-          setLive(true);
-          setPrice(data.latest);
+          commit(data.latest, true);
           if (data.ticks.length > 0) {
             sinceRef.current = data.ticks[data.ticks.length - 1]!.ts;
           }
           return;
         }
         if (data.catalog != null && isPlausibleAssetPrice(data.catalog, symbol)) {
-          setLive(false);
-          setPrice(data.catalog);
+          commit(data.catalog, false);
           return;
         }
         if (data.latest != null && isPlausibleAssetPrice(data.latest, symbol)) {
-          setLive(false);
-          setPrice(data.latest);
+          commit(data.latest, false);
           return;
         }
         if (data.ticks.length > 0) {
           const last = data.ticks[data.ticks.length - 1]!;
           if (isPlausibleAssetPrice(last.price, symbol)) {
             sinceRef.current = last.ts;
-            setLive(Boolean(data.live));
-            setPrice(last.price);
+            commit(last.price, Boolean(data.live));
             return;
           }
         }
         applyBridge();
         const storePrice = useAppStore
           .getState()
-          .assets.find((a) => a.symbol === symbol)?.lastKnownPrice;
+          .assets.find((a) => a.symbol === symbol)?.price;
         if (storePrice != null && isPlausibleAssetPrice(storePrice, symbol)) {
-          setLive(false);
-          setPrice(storePrice);
+          commit(storePrice, false);
         }
       } catch {
         applyBridge();
@@ -97,12 +106,12 @@ export function useAssetTickPrice(
     };
 
     void poll();
-    const id = setInterval(poll, isFocused ? 120 : 300);
+    const id = setInterval(poll, isFocused ? 450 : 800);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [symbol, bridgePrice, isFocused]);
+  }, [symbol, isFocused]);
 
   return { price, payout, live };
 }

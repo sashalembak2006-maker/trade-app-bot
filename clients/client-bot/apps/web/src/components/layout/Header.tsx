@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/translations';
+import { LanguageSwitch } from '../club/LanguageSwitch';
 
 export function Header() {
   const { language, searchQuery, setSearchQuery, setLanguage, accessStatus } = useAppStore();
@@ -26,13 +27,7 @@ export function Header() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setLanguage(language === 'uk' ? 'en' : 'uk')}
-            className="glass rounded-lg px-2 py-1.5 text-[10px] font-bold text-prime-gold"
-          >
-            {language === 'uk' ? '🇺🇦' : '🇬🇧'}
-          </button>
+          <LanguageSwitch language={language} onChange={setLanguage} />
         </div>
       </div>
 

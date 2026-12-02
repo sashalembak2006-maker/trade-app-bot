@@ -18,6 +18,8 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { api } from '../services/api';
 import { logger } from '../services/logger';
 import { getLiveTelegramUser } from '../services/telegram';
+import { clubCopy } from '../i18n/club-copy';
+import { LanguageSwitch } from '../components/club/LanguageSwitch';
 
 type AppTab = ClubTab;
 
@@ -84,6 +86,7 @@ interface MainAppProps {
 
 export function MainApp({ limited = false, access, telegramId, apiError, onRefreshAccess }: MainAppProps) {
   const { language, setLanguage, setAssets, setMarketStatus, accessStatus, userProfile, assets, marketStatus, setShowVipModal, setSelectedAsset } = useAppStore();
+  const copy = clubCopy(language);
   const [showRegistration, setShowRegistration] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
@@ -155,7 +158,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
 
     reloadAssets();
     const busy = signalPhase === 'result' || signalPhase === 'settling';
-    const intervalMs = busy ? 500 : 150;
+    const intervalMs = busy ? 900 : 700;
     const id = setInterval(reloadAssets, intervalMs);
     return () => clearInterval(id);
   }, [setMarketStatus, setAssets, signalPhase]);
@@ -170,12 +173,12 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
   }, [setMarketStatus]);
 
   const tabs: { id: AppTab; label: string }[] = [
-    { id: 'home', label: 'Головна' },
-    { id: 'market', label: 'Ринок' },
-    { id: 'bonus', label: '25$' },
-    { id: 'signals', label: 'Сигнали' },
-    { id: 'learn', label: 'Навчання' },
-    { id: 'profile', label: 'Профіль' },
+    { id: 'home', label: copy.nav.home },
+    { id: 'market', label: copy.nav.market },
+    { id: 'bonus', label: copy.nav.bonus },
+    { id: 'signals', label: copy.nav.signals },
+    { id: 'learn', label: copy.nav.learn },
+    { id: 'profile', label: copy.nav.profile },
   ];
 
   return (
@@ -199,7 +202,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
               assets={assets}
               updatedAt={marketStatus?.lastUpdate ?? null}
               language={language}
-              onLanguage={() => setLanguage(language === 'uk' ? 'en' : 'uk')}
+              onLanguage={setLanguage}
               onOpen={setTab}
               noticesOpen={noticesOpen}
               onToggleNotices={() => setNoticesOpen((open) => !open)}
@@ -210,9 +213,14 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
           )}
           {tab === 'market' && (
             <motion.div key="market" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-              <p className="mb-3 font-serif text-lg text-emerald-50/90">Ринок</p>
+              <p className="mb-3 font-serif text-lg text-emerald-50/90">{copy.market}</p>
               <ActivesSection />
             </motion.div>
+          )}
+          {tab !== 'home' && tab !== 'market' && tab !== 'profile' && (
+            <div className="mb-3 flex justify-end">
+              <LanguageSwitch language={language} onChange={setLanguage} />
+            </div>
           )}
           {tab === 'signals' && <SignalsPage journal={journal} assets={assets} onMarket={() => setTab('market')} onAi={() => setTab('ai')} onPick={setSelectedAsset} />}
           {tab === 'ai' && <AiSignalsModule assets={assets} onBack={() => setTab('home')} onOpenStats={() => setTab('stats')} />}
@@ -227,19 +235,16 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                 profile={userProfile}
                 access={accessStatus}
                 journal={journal}
-                onLanguage={() => setLanguage(language === 'uk' ? 'en' : 'uk')}
-                languageLabel={language === 'uk' ? 'Українська' : 'English'}
+                onLanguage={setLanguage}
               />
               <button type="button" onClick={() => setShowVipModal(true)} className="btn-gold w-full rounded-2xl py-3 text-sm">
-                VIP доступ
+                {copy.vip}
               </button>
               {effectiveLimited && (
                 <div className="rounded-3xl border border-white/10 bg-black/30 p-4 text-xs text-slate-300">
-                  <p className="font-semibold text-emerald-100">Доступ до сигналів</p>
+                  <p className="font-semibold text-emerald-100">{copy.signalAccess}</p>
                   <p className="mt-1 leading-relaxed">
-                    {accessStatus?.status === 'pending_deposit'
-                      ? 'Заявка на депозит уже в клубі. Дочекайтесь підтвердження.'
-                      : 'Після депозиту адміністратор відкриє повний зал.'}
+                    {accessStatus?.status === 'pending_deposit' ? copy.pendingDeposit : copy.afterDeposit}
                   </p>
                   {telegramId != null && onRefreshAccess && (
                     <button
@@ -247,7 +252,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                       onClick={() => setShowRegistration((v) => !v)}
                       className="mt-3 w-full rounded-xl border border-emerald-300/30 py-2 text-[11px] font-semibold text-emerald-100"
                     >
-                      {showRegistration ? 'Сховати' : 'Реєстрація'}
+                      {showRegistration ? copy.hide : copy.register}
                     </button>
                   )}
                 </div>
@@ -262,7 +267,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                 />
               )}
               <p className="disclaimer px-2 text-center">
-                Сигнали є аналітичним прогнозом і не є фінансовою порадою.
+                {copy.disclaimer}
               </p>
             </motion.div>
           )}

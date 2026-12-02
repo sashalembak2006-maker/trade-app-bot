@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/translations';
+import { clubCopy } from '../../i18n/club-copy';
 import { api, type ApiError } from '../../services/api';
 import { logger } from '../../services/logger';
 import { hapticFeedback, hapticSuccess } from '../../services/telegram';
@@ -51,6 +52,7 @@ export function SignalModal() {
     signalError, setSignalError, accessStatus, assets, signalCurrentPrice, signalLockedEntryPrice,
   } = useAppStore();
   const t = useT(language);
+  const copy = clubCopy(language);
   useTelegram();
   const [loadingTitle, setLoadingTitle] = useState('');
 
@@ -201,7 +203,7 @@ export function SignalModal() {
       const price = verified.ok ? verified.data.price : fallback;
       if (price == null) {
         logSignalEvent('create_fail', { symbol: selectedAsset.symbol, code: verified.ok ? 'NO_PRICE' : verified.code });
-        setSignalError('Ціна пари ще збирається. Відкрийте сигнал за мить.');
+        setSignalError(copy.priceWait);
         setSignalPhase('idle');
         hapticFeedback('heavy');
         return;
@@ -217,7 +219,7 @@ export function SignalModal() {
     } catch (e) {
       if (abort.signal.aborted) return;
       logger.error('Signal', 'local generation failed', e);
-      setSignalError('Сигнал не зібрався. Спробуйте ще раз.');
+      setSignalError(copy.signalFail);
       setSignalPhase('idle');
       hapticFeedback('heavy');
     } finally {
@@ -249,7 +251,7 @@ export function SignalModal() {
         ? verified.data.price
         : resolveEntryPrice(selectedAsset.symbol, selectedAsset);
       if (coverPrice == null) {
-        setSignalError('Ціна пари ще збирається. Відкрийте сигнал за мить.');
+        setSignalError(copy.priceWait);
         setSignalPhase('mark');
         return;
       }
@@ -278,7 +280,7 @@ export function SignalModal() {
     } catch (e) {
       const err = e as ApiError;
       logger.error('Signal', 'coverage failed', err.code, err.message);
-      setSignalError('Перекриття не зібралось. Спробуйте ще раз.');
+      setSignalError(copy.coverFail);
       setSignalPhase('mark');
     }
   };
@@ -345,7 +347,7 @@ export function SignalModal() {
           />
           <div className="relative mb-4 flex items-center justify-between">
             <div>
-              <p className="font-display text-[10px] tracking-[0.38em] text-emerald-200/60">КЛУБ ДАМІРА</p>
+              <p className="font-display text-[10px] tracking-[0.38em] text-emerald-200/60">{copy.brand}</p>
               <div className="mt-1 flex items-center gap-2">
                 <span className="text-xl">{liveAsset.flags[0]}</span>
                 {liveAsset.flags[1] && <span className="text-xl">{liveAsset.flags[1]}</span>}
@@ -354,7 +356,7 @@ export function SignalModal() {
             </div>
             <div className="flex items-center gap-2">
               <div className="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-right">
-                <p className="text-[9px] uppercase tracking-[0.2em] text-slate-500">виплата</p>
+                <p className="text-[9px] uppercase tracking-[0.2em] text-slate-500">{copy.payoutWord}</p>
                 <p className="font-display text-lg text-emerald-200">{liveAsset.payout > 0 ? `${liveAsset.payout}%` : '—'}</p>
               </div>
               <button
@@ -371,14 +373,14 @@ export function SignalModal() {
             <div className="mb-4 rounded-3xl border border-rose-400/30 bg-rose-500/10 p-4 text-center">
               <p className="text-sm text-rose-100">{signalError}</p>
               <button type="button" onClick={handleRetry} className="mt-3 w-full rounded-2xl border border-white/10 py-3 text-sm text-white">
-                Спробувати ще раз
+                {copy.tryAgainBtn}
               </button>
             </div>
           )}
 
           {signalPhase === 'idle' && (
             <>
-              <p className="mb-3 font-display text-[10px] tracking-[0.32em] text-emerald-200/70">ЕКСПІРАЦІЯ</p>
+              <p className="mb-3 font-display text-[10px] tracking-[0.32em] text-emerald-200/70">{copy.expiration}</p>
               <div className="mb-5 grid grid-cols-4 gap-2">
                 {TIMEFRAMES.map((tf) => {
                   const active = selectedTimeframe === tf;
@@ -405,7 +407,7 @@ export function SignalModal() {
                 onClick={() => void handleGetSignal()}
                 className="btn-gold relative w-full overflow-hidden rounded-[22px] py-4 text-sm tracking-[0.18em]"
               >
-                ОТРИМАТИ СИГНАЛ
+                {copy.getSignal}
               </motion.button>
             </>
           )}
@@ -422,24 +424,24 @@ export function SignalModal() {
           {signalPhase === 'result' && signalResult && (
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
               <div className={`border px-4 py-4 text-center ${isCall ? 'border-[#00E58A]/40 bg-[#04110c]' : 'border-rose-300/30 bg-[#12080b]'}`}>
-                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{overlayNum > 0 ? `ПЕРЕКРИТТЯ ×${martingaleMultiplier}` : 'УГОДА'}</p>
+                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{overlayNum > 0 ? copy.coverTimes(martingaleMultiplier) : copy.dealWord}</p>
                 <motion.p
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   className={`font-sharp mt-2 text-[1.7rem] leading-none tracking-[0.06em] ${isCall ? 'text-[#00E58A]' : 'text-rose-200'}`}
                 >
-                  {isCall ? 'КУПІВЛЯ · ВГОРУ' : 'ПРОДАЖ · ВНИЗ'}
+                  {isCall ? copy.buyUp : copy.sellDown}
                 </motion.p>
                 <p className="mt-2 font-sharp text-2xl text-[#F5F7F6]">{entryPrice != null ? formatPrice(entryPrice) : formatPrice(signalResult.entryPrice)}</p>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {[
-                  ['Ринок', signalResult.market === 'OTC' ? 'OTC' : 'Біржа'],
-                  ['Час', signalResult.timeframe],
-                  ['Ризик', signalResult.confidence >= 78 ? 'Низький' : signalResult.confidence >= 68 ? 'Середній' : 'Високий'],
-                  ['Впевненість', `${signalResult.confidence}%`],
+                  [copy.marketWord, signalResult.market === 'OTC' ? 'OTC' : copy.exchange],
+                  [copy.timeWord, signalResult.timeframe],
+                  [copy.riskWord, signalResult.confidence >= 78 ? copy.riskLow : signalResult.confidence >= 68 ? copy.riskMid : copy.riskHigh],
+                  [copy.confidence, `${signalResult.confidence}%`],
                   ['RSI', String(signalResult.indicators.rsi)],
-                  ['Виплата', signalResult.payout > 0 ? `${signalResult.payout}%` : '—'],
+                  [copy.payoutLabel, signalResult.payout > 0 ? `${signalResult.payout}%` : '—'],
                 ].map(([label, value]) => (
                   <div key={label} className="border border-white/10 bg-[#070d0b] px-3 py-2.5">
                     <p className="text-[9px] tracking-[0.16em] text-[#84958F]">{label}</p>
@@ -448,7 +450,7 @@ export function SignalModal() {
                 ))}
               </div>
               <div className="mt-4 text-center">
-                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{entryLeft > 0 ? 'ТОЧКА ВХОДУ · 5 С' : 'ЧАС УГОДИ'}</p>
+                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{entryLeft > 0 ? copy.entryPoint : copy.dealTime}</p>
                 <p className={`font-sharp mt-1 text-4xl leading-none ${!entryLeft && seconds <= 5 ? 'text-rose-200' : 'text-[#F5F7F6]'}`}>{clockLabel}</p>
                 <div className="mx-auto mt-3 h-[2px] max-w-[220px] bg-white/10">
                   <motion.div className="h-full" animate={{ width: `${(clockTotal > 0 ? Math.max(0, Math.min(1, clockSeconds / clockTotal)) : 0) * 100}%` }} style={{ background: isCall ? '#00E58A' : '#fb7185' }} />
@@ -459,18 +461,18 @@ export function SignalModal() {
 
           {signalPhase === 'mark' && signalResult && (
             <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
-              <p className={`font-sharp text-3xl tracking-[0.1em] ${isCall ? 'text-[#00E58A]' : 'text-rose-200'}`}>{isCall ? 'ВГОРУ' : 'ВНИЗ'}</p>
+              <p className={`font-sharp text-3xl tracking-[0.1em] ${isCall ? 'text-[#00E58A]' : 'text-rose-200'}`}>{isCall ? copy.upCaps : copy.downCaps}</p>
               <p className="mt-1 font-sharp text-2xl text-[#F5F7F6]">
                 {entryPrice != null ? formatPrice(entryPrice) : '—'}
               </p>
               {signalError && <p className="mt-3 text-xs text-rose-200">{signalError}</p>}
               <div className={`mt-5 grid gap-2 ${nextMultiplier ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 <button type="button" onClick={handleMarkWin} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.12em] text-[#04140e]">
-                  УГОДА ЗАЙШЛА
+                  {copy.dealHit}
                 </button>
                 {nextMultiplier && (
                   <button type="button" onClick={() => void handleMartingaleRetry()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.12em] text-[#F5F7F6]">
-                    ПЕРЕКРИТТЯ
+                    {copy.coverCaps}
                   </button>
                 )}
               </div>
@@ -483,17 +485,17 @@ export function SignalModal() {
                 <motion.circle cx="36" cy="36" r="28" fill="none" stroke="#00E58A" strokeWidth="1.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} />
                 <motion.path d="M22 37.5 32 47 50 27" fill="none" stroke="#00E58A" strokeWidth="2.2" strokeLinecap="square" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.25 }} />
               </motion.svg>
-              <h3 className="font-sharp mt-4 text-3xl tracking-[0.12em] text-[#00E58A]">УГОДА ЗАЙШЛА</h3>
-              <p className="mt-2 text-[11px] tracking-[0.22em] text-[#84958F]">додано в статистику</p>
+              <h3 className="font-sharp mt-4 text-3xl tracking-[0.12em] text-[#00E58A]">{copy.dealHit}</h3>
+              <p className="mt-2 text-[11px] tracking-[0.22em] text-[#84958F]">{copy.addedStats}</p>
               <p className="mt-2 text-sm text-slate-400">
-                {selectedAsset.symbol} · {isCall ? 'вгору' : 'вниз'} · {formatPrice(settlement.entryPrice)}
+                {selectedAsset.symbol} · {isCall ? copy.up : copy.down} · {formatPrice(settlement.entryPrice)}
               </p>
               <button
                 type="button"
                 onClick={() => { abortActiveSignalRequest(); resetSignalSession(); }}
                 className="mt-6 w-full rounded-[22px] border border-emerald-300/25 py-4 text-sm text-emerald-50"
               >
-                Нова угода
+                {copy.newDeal}
               </button>
             </motion.div>
           )}

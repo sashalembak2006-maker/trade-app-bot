@@ -70,7 +70,7 @@ export const ACADEMY: AcademyLesson[] = [
       },
       {
         title: 'Сила сигналу',
-        text: 'Відсоток на картці — це згода факторів на знімку, не обіцянка виплати. Нижче за 60% сигнал слабкий, його можна пропустити. Три мінуси поспіль — привід зупинитись, а не підняти суму.',
+        text: 'На картці сила лише 60, 65, 72 або 78. Це згода факторів на знімку, не обіцянка виплати. Три мінуси поспіль — привід зупинитись, а не підняти суму.',
       },
     ],
   },
@@ -108,7 +108,7 @@ export const ACADEMY: AcademyLesson[] = [
       },
       {
         title: 'Графік',
-        text: 'Під карткою свічки, які вдалося відділити на знімку. Напис «реконструкція» означає саме це. Якщо тіла не відділились, угода не ставиться і свічки не вигадуються.',
+        text: 'Під карткою свічки зі знімка. Напрям береться з правих свічок. Сила сигналу — лише 60, 65, 72 або 78.',
       },
       {
         title: 'Після таймера',
@@ -158,23 +158,27 @@ export function tradeXp(store = read()): number {
   return Object.values(store.trades).reduce((sum, value) => sum + value, 0);
 }
 
-export function rankFor(total: number): { name: string; next: number | null } {
-  const steps: { at: number; name: string }[] = [
-    { at: 0, name: 'Новачок' },
-    { at: 30, name: 'Учень' },
-    { at: 80, name: 'Трейдер' },
-    { at: 160, name: 'Аналітик' },
-    { at: 280, name: 'Клуб' },
+export type RankKey = 'novice' | 'pupil' | 'trader' | 'analyst' | 'club';
+
+export function rankFor(total: number): { name: string; key: RankKey; next: number | null } {
+  const steps: { at: number; name: string; key: RankKey }[] = [
+    { at: 0, name: 'Новачок', key: 'novice' },
+    { at: 30, name: 'Учень', key: 'pupil' },
+    { at: 80, name: 'Трейдер', key: 'trader' },
+    { at: 160, name: 'Аналітик', key: 'analyst' },
+    { at: 280, name: 'Клуб', key: 'club' },
   ];
   let name = steps[0]?.name ?? 'Новачок';
+  let key: RankKey = steps[0]?.key ?? 'novice';
   let next: number | null = steps[1]?.at ?? null;
   steps.forEach((step, index) => {
     if (total >= step.at) {
       name = step.name;
+      key = step.key;
       next = steps[index + 1]?.at ?? null;
     }
   });
-  return { name, next };
+  return { name, key, next };
 }
 
 export function readAcademyProgress() {
@@ -190,6 +194,7 @@ export function readAcademyProgress() {
     done: store.lessons,
     doneCount: store.lessons.length,
     rank: rank.name,
+    rankKey: rank.key,
     nextRankAt: rank.next,
   };
 }

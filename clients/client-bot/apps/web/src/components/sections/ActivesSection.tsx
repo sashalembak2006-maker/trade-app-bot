@@ -4,6 +4,7 @@ import { useT } from '../../i18n/translations';
 import { api } from '../../services/api';
 import type { AssetCategory } from '../../types';
 import { AssetRow } from './AssetRow';
+import { clubCopy } from '../../i18n/club-copy';
 
 const CATEGORIES: (AssetCategory | 'favorite' | 'all')[] = ['all', 'forex_otc', 'forex', 'crypto', 'commodities', 'favorite'];
 
@@ -76,7 +77,7 @@ export function ActivesSection() {
         {filtered.length === 0 && (
           <div className="rounded-2xl border border-dashed border-prime-gold/15 bg-black/30 px-4 py-8 text-center">
             <p className="text-sm font-semibold text-slate-300">{t.noAssetsYet}</p>
-            <p className="mt-2 text-[11px] text-slate-500">Список оновиться автоматично.</p>
+            <p className="mt-2 text-[11px] text-slate-500">{clubCopy(language).listRefreshes}</p>
           </div>
         )}
         {filtered.map((a, i) => (

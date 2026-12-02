@@ -48,7 +48,7 @@ export class SyntheticPriceEngine {
   tick(symbol: string): number | null {
     const cur = this.prices.get(symbol);
     if (cur == null || !Number.isFinite(cur) || cur <= 0) return null;
-    const delta = (Math.random() - 0.5) * cur * 0.0025;
+    const delta = (Math.random() - 0.5) * cur * 0.00002;
     const next = Math.round((cur + delta) * 100_000) / 100_000;
     this.prices.set(symbol, next);
     return next;

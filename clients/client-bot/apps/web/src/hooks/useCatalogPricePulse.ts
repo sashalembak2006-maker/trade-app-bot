@@ -26,7 +26,7 @@ export function useCatalogPricePulse(
     const id = setInterval(() => {
       const base = liveRef.current ?? anchorRef.current;
       if (base == null) return;
-      const delta = (Math.random() - 0.5) * base * 0.0025;
+      const delta = (Math.random() - 0.5) * base * 0.00002;
       const next = Math.round((base + delta) * 100_000) / 100_000;
       setPulse(next);
       anchorRef.current = next;

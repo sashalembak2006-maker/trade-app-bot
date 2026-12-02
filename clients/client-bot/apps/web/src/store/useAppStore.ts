@@ -1,6 +1,17 @@
 import { create } from 'zustand';
 import type { Asset, SignalResult, Language, AssetCategory, TradeSettlement, MartingaleMultiplier, SignalStatus } from '../types';
 import type { UserProfile, AccessStatus, MarketDataStatus } from '../services/api';
+import { glidePrice } from '../utils/smooth-quote';
+
+function storedLanguage(): Language {
+  try {
+    const value = localStorage.getItem('damir-lang');
+    if (value === 'en' || value === 'ru' || value === 'uk') return value;
+  } catch {
+    /* private mode */
+  }
+  return 'uk';
+}
 
 function isPlausiblePrice(price: number): boolean {
   return Number.isFinite(price) && price > 0 && price < 1_000_000;
@@ -69,7 +80,7 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  language: 'uk',
+  language: storedLanguage(),
   searchQuery: '',
   assets: [],
   selectedAsset: null,
@@ -93,7 +104,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   signalLockedEntryPrice: null,
   signalStatus: null,
 
-  setLanguage: (language) => set({ language }),
+  setLanguage: (language) => {
+    try {
+      localStorage.setItem('damir-lang', language);
+    } catch {
+      /* private mode */
+    }
+    set({ language });
+  },
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setAssets: (incoming) =>
     set((state) => {
@@ -104,11 +122,13 @@ export const useAppStore = create<AppState>((set, get) => ({
           const price = a.price != null && isPlausiblePrice(a.price) ? a.price : null;
           const lastKnownPrice =
             a.lastKnownPrice != null && isPlausiblePrice(a.lastKnownPrice) ? a.lastKnownPrice : null;
+          const raw = price ?? lastKnownPrice;
+          const shown = glidePrice(a.symbol, prev?.price ?? null, raw);
           const change = Number.isFinite(a.change) ? a.change : (prev?.change ?? 0);
           return {
             ...a,
             payout: clubPayout(a.symbol, a.category, a.payout),
-            price: price ?? lastKnownPrice,
+            price: shown,
             lastKnownPrice: lastKnownPrice ?? price,
             change,
             favorite: prev?.favorite ?? a.favorite ?? false,
@@ -118,14 +138,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
   updateAssetPrice: (symbol, price, payout, change) => {
     const pct = Number.isFinite(change) ? Math.round(change * 100) / 100 : 0;
-    const pricePatch = price != null && isPlausiblePrice(price) ? { price } : {};
-    const applyPatch = (a: Asset) =>
-      a.symbol === symbol ? { ...a, payout: clubPayout(symbol, a.category, payout), change: pct, ...pricePatch } : a;
+    const raw = price != null && isPlausiblePrice(price) ? price : null;
+    const applyPatch = (a: Asset) => {
+      if (a.symbol !== symbol) return a;
+      const shown = raw == null ? a.price : glidePrice(symbol, a.price, raw);
+      return { ...a, payout: clubPayout(symbol, a.category, payout), change: pct, price: shown };
+    };
     return set({
       assets: get().assets.map(applyPatch),
       selectedAsset:
         get().selectedAsset?.symbol === symbol
-          ? { ...get().selectedAsset!, payout: clubPayout(symbol, get().selectedAsset!.category, payout), change: pct, ...pricePatch }
+          ? {
+              ...get().selectedAsset!,
+              payout: clubPayout(symbol, get().selectedAsset!.category, payout),
+              change: pct,
+              price: raw == null ? get().selectedAsset!.price : glidePrice(symbol, get().selectedAsset!.price, raw),
+            }
           : get().selectedAsset,
       signalCurrentPrice:
         price != null &&

@@ -189,7 +189,7 @@
       if (entry.live === true) continue;
       let base = lastKnownPrices.get(symbol) ?? entry.price;
       if (base == null) continue;
-      const delta = (Math.random() - 0.5) * base * 0.004;
+      const delta = (Math.random() - 0.5) * base * 0.00002;
       let next = Math.round((base + delta) * 100_000) / 100_000;
       if (!isValidPrice(symbol, next, entry.payout)) next = base;
       catalogPulsePrices.set(symbol, { price: next, timestamp: now, synthetic: true });

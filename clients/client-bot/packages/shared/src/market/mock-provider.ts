@@ -55,9 +55,9 @@ export class MockMarketDataProvider implements MarketDataProvider {
         const asset = this.assets.get(symbol);
         if (!asset || asset.price == null) continue;
 
-        const priceDelta = (Math.random() - 0.5) * asset.price * 0.001;
+        const priceDelta = (Math.random() - 0.5) * asset.price * 0.00002;
         const newPrice = Math.round((asset.price + priceDelta) * 100000) / 100000;
-        const changeDelta = (Math.random() - 0.5) * 0.1;
+        const changeDelta = (Math.random() - 0.5) * 0.02;
         const newChange = Math.round((asset.change + changeDelta) * 100) / 100;
 
         asset.price = newPrice;

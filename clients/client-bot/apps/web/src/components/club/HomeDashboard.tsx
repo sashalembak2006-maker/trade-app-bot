@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
-import type { Asset } from '../../types';
+import type { Asset, Language } from '../../types';
 import { ukrainianVocative } from '../../utils/vocative';
+import { clubCopy, quoteLocale, type ClubCopy } from '../../i18n/club-copy';
+import { LanguageSwitch } from './LanguageSwitch';
 
 export type ClubTab = 'home' | 'market' | 'signals' | 'ai' | 'stats' | 'learn' | 'community' | 'profile' | 'bonus';
 
@@ -81,13 +83,13 @@ function MenuIcon({ kind }: { kind: ClubTab }) {
   );
 }
 
-const QUICK: { id: ClubTab; title: string; text: string; glow?: boolean }[] = [
-  { id: 'market', title: 'Ринок', text: 'Котирування та активи' },
-  { id: 'signals', title: 'Сигнали', text: 'Торгові можливості' },
-  { id: 'ai', title: 'AI Сигнали', text: 'Аналіз ринку з AI', glow: true },
-  { id: 'stats', title: 'Статистика', text: 'Зайшло і перекриття' },
-  { id: 'learn', title: 'Академія', text: 'Уроки по черзі, з XP' },
-  { id: 'bonus', title: '25$ від нас', text: 'Бонус за друга в клуб', glow: true },
+const QUICK: { id: keyof ClubCopy['quick']; glow?: boolean }[] = [
+  { id: 'market' },
+  { id: 'signals' },
+  { id: 'ai', glow: true },
+  { id: 'stats' },
+  { id: 'learn' },
+  { id: 'bonus', glow: true },
 ];
 
 function findQuote(assets: Asset[], needles: string[]): Asset | undefined {
@@ -97,8 +99,8 @@ function findQuote(assets: Asset[], needles: string[]): Asset | undefined {
   });
 }
 
-function formatQuote(price: number): string {
-  return price.toLocaleString('uk-UA', { maximumFractionDigits: price >= 100 ? 2 : 5 });
+function formatQuote(price: number, language: Language): string {
+  return price.toLocaleString(quoteLocale(language), { maximumFractionDigits: price >= 100 ? 2 : 5 });
 }
 
 export function HomeDashboard({
@@ -117,8 +119,8 @@ export function HomeDashboard({
   firstName: string | null;
   assets: Asset[];
   updatedAt: number | null;
-  language: 'uk' | 'en';
-  onLanguage: () => void;
+  language: Language;
+  onLanguage: (language: Language) => void;
   onOpen: (tab: ClubTab) => void;
   noticesOpen: boolean;
   onToggleNotices: () => void;
@@ -126,7 +128,8 @@ export function HomeDashboard({
   covers: number;
   total: number;
 }) {
-  const name = firstName ? ukrainianVocative(firstName) : '';
+  const copy = clubCopy(language);
+  const name = firstName ? (language === 'uk' ? ukrainianVocative(firstName) : firstName) : '';
   const quotes = [
     { label: 'BTC/USD', asset: findQuote(assets, ['BTC/USDT', 'BTC/USD']) },
     { label: 'ETH/USD', asset: findQuote(assets, ['ETH/USDT', 'ETH/USD']) },
@@ -134,7 +137,7 @@ export function HomeDashboard({
   ];
   const anyQuote = quotes.some((item) => item.asset?.price != null);
   const updated = updatedAt
-    ? new Date(updatedAt).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Prague', hour: '2-digit', minute: '2-digit' })
+    ? new Date(updatedAt).toLocaleTimeString(quoteLocale(language), { timeZone: 'Europe/Prague', hour: '2-digit', minute: '2-digit' })
     : null;
 
   return (
@@ -143,26 +146,24 @@ export function HomeDashboard({
         <div className="flex items-center gap-2.5">
           <span className="grid h-10 w-10 place-items-center rounded-2xl border border-[#00E58A]/40 bg-[#08251A] font-display text-sm text-[#00E58A]">D</span>
           <div>
-            <p className="font-display text-[13px] tracking-[0.16em] text-[#F5F7F6]">КЛУБ ДАМІРА</p>
-            <p className="text-[10px] text-[#84958F]">Трейдинг • Аналітика • Розвиток</p>
+            <p className="font-display text-[13px] tracking-[0.16em] text-[#F5F7F6]">{copy.brand}</p>
+            <p className="text-[10px] text-[#84958F]">{copy.tagline}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={onToggleNotices} className="grid h-9 w-9 place-items-center rounded-full border border-[#00E58A]/30 text-[#00E58A]" aria-label="Сповіщення">
+          <button type="button" onClick={onToggleNotices} className="grid h-9 w-9 place-items-center rounded-full border border-[#00E58A]/30 text-[#00E58A]" aria-label={copy.notices}>
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7">
               <path d="M6 9a6 6 0 1 1 12 0c0 7 2 7 2 9H4c0-2 2-2 2-9" strokeLinejoin="round" />
               <path d="M10 20a2 2 0 0 0 4 0" strokeLinecap="round" />
             </svg>
           </button>
-          <button type="button" onClick={onLanguage} className="rounded-full border border-[#00E58A]/30 px-2.5 py-1.5 text-[11px] text-[#F5F7F6]">
-            {language === 'uk' ? '🇺🇦' : '🇬🇧'}
-          </button>
+          <LanguageSwitch language={language} onChange={onLanguage} />
         </div>
       </header>
 
       {noticesOpen && (
         <div className="rounded-2xl border border-white/10 bg-black/40 px-4 py-3 text-xs text-[#84958F]">
-          Нових сповіщень немає.
+          {copy.noNotices}
         </div>
       )}
 
@@ -173,12 +174,12 @@ export function HomeDashboard({
           transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut', repeatDelay: 1.4 }}
         />
         <div className="relative z-10 max-w-[62%]">
-          <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">КЛУБ ДАМІРА</p>
+          <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">{copy.brand}</p>
           <h2 className="font-sharp mt-1 text-[1.7rem] leading-none tracking-[0.04em] text-[#F5F7F6]">
-            {name ? `Вітаю, ${name}` : 'Вітаю'}
+            {name ? copy.greet(name) : copy.greetPlain}
           </h2>
           <p className="mt-3 text-[12px] leading-relaxed text-[#84958F]">
-            Зал для своїх угод. Ціна сигналу береться зі знімка, академія відкриває наступний урок лише після попереднього.
+            {copy.hall}
           </p>
         </div>
         <div className="pointer-events-none absolute -right-2 top-0 h-full w-[52%]">
@@ -204,42 +205,42 @@ export function HomeDashboard({
               <MenuIcon kind={item.id} />
               <span className="text-[#84958F]">›</span>
             </div>
-            <p className="font-sharp mt-2 text-[15px] tracking-[0.04em] text-[#F5F7F6]">{item.title}</p>
-            <p className="mt-0.5 text-[11px] text-[#84958F]">{item.text}</p>
+            <p className="font-sharp mt-2 text-[15px] tracking-[0.04em] text-[#F5F7F6]">{copy.quick[item.id].title}</p>
+            <p className="mt-0.5 text-[11px] text-[#84958F]">{copy.quick[item.id].text}</p>
           </motion.button>
         ))}
       </div>
 
       <button type="button" onClick={() => onOpen('ai')} className="flex w-full items-center justify-between rounded-[24px] border border-[#00E58A]/35 bg-[#06140F] p-4 text-left">
         <div>
-          <p className="text-sm font-semibold text-[#F5F7F6]">AI СИГНАЛИ</p>
-          <p className="mt-1 text-[11px] text-[#84958F]">Фото графіка, ціна зі знімка, напрям угоди.</p>
-          <span className="mt-3 inline-flex rounded-full bg-[#00E58A] px-3 py-1.5 text-[11px] font-semibold text-[#04140e]">Переглянути сигнали →</span>
+          <p className="text-sm font-semibold text-[#F5F7F6]">{copy.aiBanner}</p>
+          <p className="mt-1 text-[11px] text-[#84958F]">{copy.aiBannerText}</p>
+          <span className="mt-3 inline-flex rounded-full bg-[#00E58A] px-3 py-1.5 text-[11px] font-semibold text-[#04140e]">{copy.viewSignals}</span>
         </div>
       </button>
 
       <button type="button" onClick={() => onOpen('stats')} className="w-full rounded-[24px] border border-white/10 bg-[#06140F] p-4 text-left">
-        <p className="text-sm font-semibold text-[#F5F7F6]">Статистика</p>
+        <p className="text-sm font-semibold text-[#F5F7F6]">{copy.statsTitle}</p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <div className="rounded-2xl bg-black/30 py-3">
             <p className="text-lg text-[#F5F7F6]">{wins}</p>
-            <p className="text-[10px] text-[#84958F]">зайшло</p>
+            <p className="text-[10px] text-[#84958F]">{copy.wins}</p>
           </div>
           <div className="rounded-2xl bg-black/30 py-3">
             <p className="text-lg text-[#F5F7F6]">{covers}</p>
-            <p className="text-[10px] text-[#84958F]">перекриття</p>
+            <p className="text-[10px] text-[#84958F]">{copy.covers}</p>
           </div>
           <div className="rounded-2xl bg-black/30 py-3">
             <p className="text-lg text-[#F5F7F6]">{total}</p>
-            <p className="text-[10px] text-[#84958F]">усього</p>
+            <p className="text-[10px] text-[#84958F]">{copy.total}</p>
           </div>
         </div>
       </button>
 
       <section className="rounded-[24px] border border-white/10 bg-[#06140F] p-4">
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-[#F5F7F6]">Ринкова ситуація</p>
-          <p className="text-[10px] text-[#84958F]">{updated ? `Оновлено: ${updated}` : 'Час оновлення недоступний'}</p>
+          <p className="text-sm font-semibold text-[#F5F7F6]">{copy.marketNow}</p>
+          <p className="text-[10px] text-[#84958F]">{updated ? copy.updated(updated) : copy.updatedNone}</p>
         </div>
         {anyQuote ? (
           <div className="grid grid-cols-3 gap-2">
@@ -252,13 +253,13 @@ export function HomeDashboard({
                   <p className="text-[10px] text-[#84958F]">{item.label}</p>
                   {price != null ? (
                     <>
-                      <p className="mt-1 text-[12px] font-semibold text-[#F5F7F6]">{formatQuote(price)}</p>
+                      <p className="mt-1 text-[12px] font-semibold text-[#F5F7F6]">{formatQuote(price, language)}</p>
                       <p className={`mt-1 text-[10px] ${up ? 'text-[#00E58A]' : 'text-rose-300'}`}>
                         {change == null ? '—' : `${up ? '+' : ''}${change.toFixed(2)}%`}
                       </p>
                     </>
                   ) : (
-                    <p className="mt-2 text-[10px] leading-snug text-[#84958F]">Немає котирування</p>
+                    <p className="mt-2 text-[10px] leading-snug text-[#84958F]">{copy.noQuote}</p>
                   )}
                 </div>
               );
@@ -266,14 +267,14 @@ export function HomeDashboard({
           </div>
         ) : (
           <p className="text-xs leading-relaxed text-[#84958F]">
-            Актуальних котирувань BTC, ETH і золота зараз немає.
+            {copy.noQuotes}
           </p>
         )}
       </section>
 
       <div className="overflow-hidden rounded-[24px] border border-[#00E58A]/25 bg-gradient-to-r from-[#06140F] to-[#08251A] px-4 py-5">
-        <p className="font-display text-lg tracking-[0.14em] text-[#F5F7F6]">КЛУБ ДАМІРА</p>
-        <p className="mt-1 text-[11px] text-[#84958F]">Трейдинг • Аналітика • Розвиток</p>
+        <p className="font-display text-lg tracking-[0.14em] text-[#F5F7F6]">{copy.brand}</p>
+        <p className="mt-1 text-[11px] text-[#84958F]">{copy.footerTag}</p>
       </div>
     </div>
   );

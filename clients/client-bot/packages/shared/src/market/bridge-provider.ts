@@ -68,7 +68,7 @@ interface Listener {
 const HEARTBEAT_STALE_MS = 120_000;
 const PRICE_STALE_MS = 12_000;
 /** Non-active pairs: micro-ticks for Mini App list (~10/s). */
-const SYNTHETIC_TICK_MS = 100;
+const SYNTHETIC_TICK_MS = 600;
 
 function roundChangePct(raw: number): number {
   if (!Number.isFinite(raw)) return 0;

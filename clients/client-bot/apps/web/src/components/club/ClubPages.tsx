@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import type { Asset } from '../../types';
 import type { AccessStatus, UserProfile } from '../../services/api';
 import type { TelegramUser } from '../../services/telegram';
 import { clubJournalStats, journalForPeriod, type ClubTrade, type JournalPeriod } from '../../services/club-journal';
 import { Academy } from './Academy';
 import { readAcademyProgress } from '../../services/academy';
+import { useAppStore } from '../../store/useAppStore';
+import { clubCopy } from '../../i18n/club-copy';
+import { LanguageSwitch } from './LanguageSwitch';
 
 const BOT = (import.meta.env.VITE_BOT_USERNAME as string | undefined)?.replace(/^@/, '') || 'damirtrading_bot';
 const FOUNDER = (import.meta.env.VITE_FOUNDER_USERNAME as string | undefined)?.replace(/^@/, '') || 'damir';
@@ -19,68 +23,116 @@ function MarketIcon() {
 }
 
 export function SignalsPage({ journal, assets, onMarket, onAi, onPick }: { journal: ClubTrade[]; assets: Asset[]; onMarket: () => void; onAi: () => void; onPick: (asset: Asset) => void }) {
+  const language = useAppStore((state) => state.language);
+  const copy = clubCopy(language);
+  const [mode, setMode] = useState<'ai' | 'bot' | null>(null);
   const pairs = assets.filter((asset) => asset.isOTC && asset.price != null && asset.price > 0).slice(0, 8);
+  const choose = (next: 'ai' | 'bot') => {
+    setMode(next);
+    if (next === 'ai') window.setTimeout(onAi, 380);
+  };
+  const cards = [
+    { id: 'ai' as const, title: copy.aiChoice, text: copy.aiChoiceText },
+    { id: 'bot' as const, title: copy.botChoice, text: copy.botChoiceText },
+  ];
   return (
     <div className="space-y-3">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">ЗАЛ</p>
-          <h2 className="font-sharp text-[1.8rem] leading-none tracking-[0.06em] text-[#F5F7F6]">СИГНАЛИ</h2>
+          <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">{copy.signalsKicker}</p>
+          <h2 className="font-sharp text-[1.8rem] leading-none tracking-[0.06em] text-[#F5F7F6]">{copy.signalsTitle}</h2>
         </div>
-        <button type="button" onClick={onMarket} className="grid h-12 w-12 place-items-center border border-[#00E58A]/50 text-[#00E58A] shadow-[0_0_18px_rgba(0,229,138,0.16)]" aria-label="Ринок">
+        <button type="button" onClick={onMarket} className="grid h-12 w-12 place-items-center border border-[#00E58A]/50 text-[#00E58A] shadow-[0_0_18px_rgba(0,229,138,0.16)]" aria-label={copy.marketAria}>
           <MarketIcon />
         </button>
       </div>
-      <button type="button" onClick={onAi} className="w-full border border-[#00E58A]/40 bg-[#070d0b] px-4 py-4 text-left shadow-[0_0_24px_rgba(0,229,138,0.08)]">
-        <p className="font-sharp text-lg tracking-[0.08em] text-[#00E58A]">AI ЗІ ЗНІМКА</p>
-        <p className="mt-1 text-[12px] leading-relaxed text-[#84958F]">Ціна береться з фото. Далі напрям, сила і час угоди.</p>
-      </button>
-      <button type="button" onClick={onMarket} className="flex w-full items-center gap-3 border border-white/15 px-4 py-3 text-left">
-        <span className="grid h-10 w-10 shrink-0 place-items-center border border-[#00E58A]/40 text-[#00E58A]"><MarketIcon /></span>
-        <span>
-          <p className="text-sm text-[#F5F7F6]">Ринок</p>
-          <p className="mt-1 text-[11px] text-[#84958F]">Відкрити пари і вибрати угоду.</p>
-        </span>
-      </button>
-      {pairs.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {pairs.map((asset) => (
-            <button key={asset.id} type="button" onClick={() => onPick(asset)} className="shrink-0 border border-white/10 bg-[#06140F] px-3 py-2 text-left">
-              <p className="font-sans text-[11px] font-bold tracking-[0.02em] text-[#F5F7F6]">{asset.symbol.replace(' OTC', '')}</p>
-              <p className="mt-1 text-[10px] text-[#84958F]">{asset.payout > 0 ? `${asset.payout}%` : 'Пара'}</p>
-            </button>
-          ))}
-        </div>
-      )}
-      {journal.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">
-          Позначених угод ще немає.
-        </div>
-      ) : (
-        journal.map((item) => (
-          <div key={item.id} className="rounded-2xl border border-white/10 bg-[#06140F] px-4 py-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-[#F5F7F6]">{item.symbol}</p>
-              <p className={`text-[11px] ${item.result === 'loss' ? 'text-rose-300' : 'text-[#00E58A]'}`}>{item.result === 'win' ? 'Плюс' : item.result === 'loss' ? 'Мінус' : 'Перекриття'}</p>
+      <div className="grid gap-3">
+        {cards.map((card) => {
+          const active = mode === card.id;
+          return (
+            <motion.button
+              key={card.id}
+              type="button"
+              onClick={() => choose(card.id)}
+              whileTap={{ scale: 0.985 }}
+              animate={{ scale: active ? 1 : 0.995 }}
+              className={`relative overflow-hidden border px-4 py-5 text-left ${
+                active
+                  ? 'border-[#00E58A] bg-[#071910] shadow-[0_0_32px_rgba(0,229,138,0.28)]'
+                  : 'border-white/15 bg-[#070d0b]'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="signal-lux"
+                  className="absolute inset-0 bg-[linear-gradient(115deg,rgba(0,229,138,0.22),transparent_58%)]"
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                />
+              )}
+              {active && (
+                <motion.span
+                  className="pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#00E58A]/30 to-transparent"
+                  animate={{ x: ['-40%', '280%'] }}
+                  transition={{ duration: 1.15, repeat: Infinity, ease: 'linear' }}
+                />
+              )}
+              <span className="relative block">
+                <span className="flex items-center justify-between">
+                  <span className={`font-sharp text-[15px] tracking-[0.08em] ${active ? 'text-[#00E58A]' : 'text-[#F5F7F6]'}`}>{card.title}</span>
+                  <span className={`h-2.5 w-2.5 ${active ? 'bg-[#00E58A] shadow-[0_0_12px_#00E58A]' : 'border border-white/20'}`} />
+                </span>
+                <span className="mt-2 block text-[12px] leading-relaxed text-[#84958F]">{card.text}</span>
+              </span>
+            </motion.button>
+          );
+        })}
+      </div>
+      {mode == null && <p className="text-center text-[11px] tracking-[0.08em] text-[#84958F]">{copy.pickHint}</p>}
+      {mode === 'bot' && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
+          {pairs.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {pairs.map((asset) => (
+                <button key={asset.id} type="button" onClick={() => onPick(asset)} className="shrink-0 border border-[#00E58A]/30 bg-[#06140F] px-3 py-2 text-left shadow-[0_0_16px_rgba(0,229,138,0.08)]">
+                  <p className="font-sans text-[11px] font-bold tracking-[0.02em] text-[#F5F7F6]">{asset.symbol.replace(' OTC', '')}</p>
+                  <p className="mt-1 text-[10px] text-[#00E58A]">{asset.payout > 0 ? `${asset.payout}%` : copy.pairWord}</p>
+                  <p className="mt-1 text-[11px] text-[#F5F7F6]">{asset.price?.toLocaleString(language === 'en' ? 'en-GB' : language === 'ru' ? 'ru-RU' : 'uk-UA', { maximumFractionDigits: 5 })}</p>
+                </button>
+              ))}
             </div>
-            <p className="mt-1 text-[11px] text-[#84958F]">
-              {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe} · {item.entryPrice}
-            </p>
-          </div>
-        ))
+          )}
+          {journal.length === 0 ? (
+            <div className="border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">{copy.noTrades}</div>
+          ) : (
+            journal.map((item) => (
+              <div key={item.id} className="border border-white/10 bg-[#06140F] px-4 py-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm text-[#F5F7F6]">{item.symbol}</p>
+                  <p className={`text-[11px] ${item.result === 'loss' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
+                    {item.result === 'win' ? copy.plus : item.result === 'loss' ? copy.minus : copy.cover}
+                  </p>
+                </div>
+                <p className="mt-1 text-[11px] text-[#84958F]">
+                  {item.direction === 'CALL' ? copy.up : copy.down} · {item.timeframe} · {item.entryPrice}
+                </p>
+              </div>
+            ))
+          )}
+        </motion.div>
       )}
     </div>
   );
 }
 
 function JournalBoard({ journal }: { journal: ClubTrade[] }) {
+  const copy = clubCopy(useAppStore((state) => state.language));
   const [period, setPeriod] = useState<JournalPeriod>('today');
   const rows = journalForPeriod(journal, period);
   const stats = clubJournalStats(rows);
   const periods: { id: JournalPeriod; label: string }[] = [
-    { id: 'today', label: 'Сьогодні' },
-    { id: 'yesterday', label: 'Вчора' },
-    { id: 'all', label: 'Загалом' },
+    { id: 'today', label: copy.today },
+    { id: 'yesterday', label: copy.yesterday },
+    { id: 'all', label: copy.all },
   ];
   return (
     <div className="space-y-3">
@@ -97,10 +149,10 @@ function JournalBoard({ journal }: { journal: ClubTrade[] }) {
         ))}
       </div>
       <section className="relative overflow-hidden border border-[#00E58A]/30 bg-[#06140F] px-4 py-5 shadow-[0_0_32px_rgba(0,229,138,0.08)]">
-        <p className="text-[10px] tracking-[0.28em] text-[#84958F]">ВІНРЕЙТ</p>
+        <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{copy.winrate}</p>
         <div className="mt-2 flex items-end justify-between gap-3">
           <p className="font-sharp text-6xl leading-none tracking-wide text-[#F5F7F6]">{stats.hitRate}<span className="text-2xl text-[#00E58A]">%</span></p>
-          <p className="pb-1 text-right text-[11px] leading-relaxed text-[#84958F]">{stats.closed} закритих<br />{stats.covers} перекриттів</p>
+          <p className="pb-1 text-right text-[11px] leading-relaxed text-[#84958F]">{stats.closed} {copy.closed}<br />{stats.covers} {copy.coversWord}</p>
         </div>
         <div className="mt-4 h-[3px] bg-white/10">
           <div className="h-full bg-[#00E58A]" style={{ width: `${stats.hitRate}%` }} />
@@ -108,9 +160,9 @@ function JournalBoard({ journal }: { journal: ClubTrade[] }) {
       </section>
       <div className="grid grid-cols-3 gap-2">
         {[
-          [String(stats.wins), 'Плюс', 'text-[#00E58A]'],
-          [String(stats.losses), 'Мінус', 'text-rose-200'],
-          [String(stats.covers), 'Перекриття', 'text-[#F5F7F6]'],
+          [String(stats.wins), copy.plus, 'text-[#00E58A]'],
+          [String(stats.losses), copy.minus, 'text-rose-200'],
+          [String(stats.covers), copy.cover, 'text-[#F5F7F6]'],
         ].map(([value, label, color]) => (
           <div key={label} className="border border-white/10 bg-[#070d0b] px-2 py-3 text-center">
             <p className={`font-sharp text-2xl leading-none ${color}`}>{value}</p>
@@ -120,18 +172,18 @@ function JournalBoard({ journal }: { journal: ClubTrade[] }) {
       </div>
       {rows.length === 0 ? (
         <div className="border border-dashed border-white/15 px-4 py-8 text-center text-sm text-[#84958F]">
-          За цей період позначених угод немає.
+          {copy.noRows}
         </div>
       ) : rows.map((item) => (
         <div key={item.id} className="flex items-center justify-between border border-white/10 bg-[#06140F] px-4 py-3">
           <div>
             <p className="font-sans text-sm font-bold tracking-[0.02em] text-[#F5F7F6]">{item.symbol}</p>
             <p className="mt-1 text-[11px] text-[#84958F]">
-              {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe}
+              {item.direction === 'CALL' ? copy.up : copy.down} · {item.timeframe}
             </p>
           </div>
           <p className={`font-sharp text-[12px] tracking-[0.12em] ${item.result === 'loss' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
-            {item.result === 'win' ? 'ПЛЮС' : item.result === 'loss' ? 'МІНУС' : 'ПЕРЕКРИТТЯ'}
+            {item.result === 'win' ? copy.plusCaps : item.result === 'loss' ? copy.minusCaps : copy.coverCaps}
           </p>
         </div>
       ))}
@@ -140,10 +192,11 @@ function JournalBoard({ journal }: { journal: ClubTrade[] }) {
 }
 
 export function StatsPage({ journal }: { journal: ClubTrade[] }) {
+  const copy = clubCopy(useAppStore((state) => state.language));
   return (
     <div className="space-y-3">
-      <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">КЛУБ ДАМІРА</p>
-      <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">СТАТИСТИКА</h2>
+      <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">{copy.brand}</p>
+      <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">{copy.statsPage}</h2>
       <JournalBoard journal={journal} />
     </div>
   );
@@ -206,37 +259,33 @@ export function LearnPage() {
 const MANAGER = (import.meta.env.VITE_FOUNDER_USERNAME as string | undefined)?.replace(/^@/, '') || FOUNDER;
 
 export function BonusPage() {
-  const steps = [
-    ['01', 'Маєш друга або знайомого?', 'Якщо є людина, яка хоче зайти в Клуб Даміра, ти можеш отримати $25.'],
-    ['02', 'Друг пише менеджеру', 'Друг сам пише менеджеру в Telegram і вказує, що він від тебе.'],
-    ['03', 'Ти отримуєш бонус', 'Після підтвердження менеджером ти отримуєш $25, а друг заходить у клуб.'],
-  ];
+  const copy = clubCopy(useAppStore((state) => state.language));
   return (
     <div className="space-y-3">
-      <p className="font-sharp text-[11px] tracking-[0.28em] text-[#00E58A]">КЛУБ ДАМІРА</p>
-      <h2 className="font-sharp text-[2.4rem] leading-[0.95] tracking-[0.04em] text-[#F5F7F6]">25$ ВІД НАС</h2>
-      <p className="text-[13px] leading-relaxed text-[#84958F]">Запроси друга в команду клубу — і отримай бонус $25.</p>
-      {steps.map(([index, title, text]) => (
-        <section key={index} className="border border-white/10 bg-[#070d0b] px-4 py-3">
-          <p className="font-sharp text-[11px] tracking-[0.2em] text-[#00E58A]">{index}</p>
-          <p className="font-sharp mt-1 text-lg tracking-[0.04em] text-[#F5F7F6]">{title}</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-[#84958F]">{text}</p>
+      <p className="font-sharp text-[11px] tracking-[0.28em] text-[#00E58A]">{copy.bonusKicker}</p>
+      <h2 className="font-sharp text-[2.4rem] leading-[0.95] tracking-[0.04em] text-[#F5F7F6]">{copy.bonusTitle}</h2>
+      <p className="text-[13px] leading-relaxed text-[#84958F]">{copy.bonusLead}</p>
+      {copy.bonusSteps.map((step) => (
+        <section key={step.index} className="border border-white/10 bg-[#070d0b] px-4 py-3">
+          <p className="font-sharp text-[11px] tracking-[0.2em] text-[#00E58A]">{step.index}</p>
+          <p className="font-sharp mt-1 text-lg tracking-[0.04em] text-[#F5F7F6]">{step.title}</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-[#84958F]">{step.text}</p>
         </section>
       ))}
       <div className="border border-white/10 px-4 py-3">
-        <p className="text-[10px] tracking-[0.16em] text-[#84958F]">ПРИКЛАД ПОВІДОМЛЕННЯ ВІД ДРУГА</p>
-        <p className="mt-2 border border-white/10 px-3 py-2 text-sm text-[#F5F7F6]">«Я від Васі, хочу зайти в команду»</p>
-        <p className="mt-3 text-[12px] leading-relaxed text-[#84958F]">Бонус $25 нараховується після підтвердження менеджером. Один друг = один бонус. Без підтвердження виплата не здійснюється.</p>
+        <p className="text-[10px] tracking-[0.16em] text-[#84958F]">{copy.example}</p>
+        <p className="mt-2 border border-white/10 px-3 py-2 text-sm text-[#F5F7F6]">{copy.exampleText}</p>
+        <p className="mt-3 text-[12px] leading-relaxed text-[#84958F]">{copy.bonusNote}</p>
       </div>
       <a href={`https://t.me/${MANAGER}`} className="block bg-[#00E58A] py-4 text-center font-sharp text-sm tracking-[0.14em] text-[#04140e]">
-        ЗВʼЯЗАТИСЯ З МЕНЕДЖЕРОМ
+        {copy.contact}
       </a>
-      <p className="text-center text-[12px] text-[#84958F]">Менеджер Telegram: @{MANAGER}</p>
+      <p className="text-center text-[12px] text-[#84958F]">{copy.manager(MANAGER)}</p>
       <section className="border border-white/10 px-4 py-3">
-        <p className="font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">Правила програми</p>
-        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">Друг має написати менеджеру самостійно і вказати твоє імʼя або нік.</p>
-        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">Бонус $25 нараховується лише після підтвердження менеджером та заходу друга в клуб.</p>
-        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">Програма не гарантує автоматичну виплату. Рішення приймає менеджер після перевірки.</p>
+        <p className="font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">{copy.rules}</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">{copy.rule1}</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">{copy.rule2}</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">{copy.rule3}</p>
       </section>
     </div>
   );
@@ -268,25 +317,25 @@ export function ProfilePage({
   access,
   journal,
   onLanguage,
-  languageLabel,
 }: {
   liveUser: TelegramUser | null;
   profile: UserProfile | null;
   access: AccessStatus | null;
   journal: ClubTrade[];
-  onLanguage: () => void;
-  languageLabel: string;
+  onLanguage: (language: import('../../types').Language) => void;
 }) {
+  const language = useAppStore((state) => state.language);
+  const copy = clubCopy(language);
   const xp = readAcademyProgress();
   const span = xp.nextRankAt ?? Math.max(xp.total, 1);
   return (
     <div className="space-y-3">
-      <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">ПРОФІЛЬ</h2>
+      <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">{copy.profile}</h2>
       <div className="border border-[#00E58A]/30 bg-[#070d0b] px-4 py-3">
         <div className="flex items-end justify-between">
           <div>
-            <p className="text-[10px] tracking-[0.18em] text-[#84958F]">РАНГ</p>
-            <p className="font-sharp text-2xl leading-none text-[#00E58A]">{xp.rank}</p>
+            <p className="text-[10px] tracking-[0.18em] text-[#84958F]">{copy.rank}</p>
+            <p className="font-sharp text-2xl leading-none text-[#00E58A]">{copy.ranks[xp.rankKey]}</p>
           </div>
           <p className="font-sharp text-2xl leading-none text-[#F5F7F6]">{xp.total} XP</p>
         </div>
@@ -294,7 +343,7 @@ export function ProfilePage({
           <div className="h-full bg-[#00E58A]" style={{ width: `${Math.min(100, (xp.total / span) * 100)}%` }} />
         </div>
         <p className="mt-2 text-[11px] text-[#84958F]">
-          Академія {xp.doneCount}/5 · {xp.lessons} XP · угоди {xp.trades} XP
+          {copy.academyLine(xp.doneCount, xp.lessons, xp.trades)}
         </p>
       </div>
       <div className="rounded-[28px] border border-white/10 bg-[#06140F] p-5">
@@ -303,24 +352,23 @@ export function ProfilePage({
             <img src={liveUser.photoUrl} alt="" className="h-14 w-14 rounded-full object-cover" />
           ) : (
             <span className="grid h-14 w-14 place-items-center rounded-full border border-[#00E58A]/30 text-lg text-[#00E58A]">
-              {(liveUser?.firstName ?? 'К').slice(0, 1)}
+              {(liveUser?.firstName ?? copy.brand.slice(0, 1)).slice(0, 1)}
             </span>
           )}
           <div>
-            <p className="text-sm text-[#F5F7F6]">{liveUser ? `${liveUser.firstName}${liveUser.lastName ? ` ${liveUser.lastName}` : ''}` : 'Ім’я зʼявиться в Telegram'}</p>
-            <p className="text-[11px] text-[#84958F]">{liveUser?.username ? `@${liveUser.username}` : 'username недоступний'}</p>
+            <p className="text-sm text-[#F5F7F6]">{liveUser ? `${liveUser.firstName}${liveUser.lastName ? ` ${liveUser.lastName}` : ''}` : copy.nameLater}</p>
+            <p className="text-[11px] text-[#84958F]">{liveUser?.username ? `@${liveUser.username}` : copy.usernameNone}</p>
             <p className="text-[11px] text-[#84958F]">ID {liveUser?.id ?? profile?.telegramId ?? '—'}</p>
           </div>
         </div>
-        <p className="mt-4 text-[11px] text-[#84958F]">Статус доступу: {access?.status ?? profile?.status ?? '—'}</p>
+        <p className="mt-4 text-[11px] text-[#84958F]">{copy.accessStatus}: {access?.status ?? profile?.status ?? '—'}</p>
       </div>
       <JournalBoard journal={journal} />
-      <button type="button" onClick={onLanguage} className="w-full rounded-2xl border border-white/10 px-4 py-3 text-left text-sm text-[#F5F7F6]">
-        Мова: {languageLabel}
-      </button>
-      <p className="px-1 text-[11px] leading-relaxed text-[#84958F]">
-        Сповіщення надходять у Telegram-бот. Окремого каналу сповіщень у застосунку немає.
-      </p>
+      <div className="flex items-center justify-between border border-white/10 px-4 py-3">
+        <p className="text-sm text-[#F5F7F6]">{copy.language}</p>
+        <LanguageSwitch language={language} onChange={onLanguage} />
+      </div>
+      <p className="px-1 text-[11px] leading-relaxed text-[#84958F]">{copy.noticesHint}</p>
     </div>
   );
 }
