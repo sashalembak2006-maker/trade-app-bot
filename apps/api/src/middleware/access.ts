@@ -27,7 +27,6 @@ export function serializeUser(user: User) {
     isInvited: user.isInvited,
     isBanned: user.isBanned,
     adminNote: user.adminNote,
-    language: user.language,
     createdAt: user.createdAt,
     lastActiveAt: user.lastActiveAt,
     signalCount: undefined as number | undefined,

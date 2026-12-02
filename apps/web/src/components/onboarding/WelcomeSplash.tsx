@@ -34,30 +34,7 @@ interface WelcomeSplashProps {
 
 export function WelcomeSplash({ language, telegramId, onDone }: WelcomeSplashProps) {
   const [visible, setVisible] = useState(true);
-  const lines =
-    language === 'uk'
-      ? {
-          greet: 'Ласкаво просимо',
-          sub: 'Prime Trade Bot — ваш преміум-помічник для OTC-торгівлі',
-          punch: 'Live-ціни з Pocket Option · точні сигнали · VIP-аналітика',
-          hint: 'Відкрийте PO на ПК з Bridge — і всі пари оживуть у реальному часі',
-          tap: 'Почати',
-        }
-      : language === 'ru'
-        ? {
-            greet: 'Добро пожаловать',
-            sub: 'Prime Trade Bot — ваш премиум-помощник для OTC-торговли',
-            punch: 'Live-цены с Pocket Option · точные сигналы · VIP-аналитика',
-            hint: 'Откройте PO на ПК с Bridge — и все пары оживут в реальном времени',
-            tap: 'Начать',
-          }
-        : {
-            greet: 'Welcome',
-            sub: 'Prime Trade Bot — your premium OTC trading assistant',
-            punch: 'Live PO prices · precise signals · VIP analytics',
-            hint: 'Open PO on PC with Bridge enabled for real-time pairs',
-            tap: 'Get started',
-          };
+  const uk = language === 'uk';
 
   const dismiss = useCallback(() => {
     markWelcomeSeen(telegramId);
@@ -68,6 +45,22 @@ export function WelcomeSplash({ language, telegramId, onDone }: WelcomeSplashPro
     const t = setTimeout(dismiss, AUTO_DISMISS_MS);
     return () => clearTimeout(t);
   }, [dismiss]);
+
+  const lines = uk
+    ? {
+        greet: 'Ласкаво просимо',
+        sub: 'Prime Trade Bot — ваш преміум-помічник для OTC-торгівлі',
+        punch: 'Live-ціни з Pocket Option · точні сигнали · VIP-аналітика',
+        hint: 'Відкрийте PO на ПК з Bridge — і всі пари оживуть у реальному часі',
+        tap: 'Почати',
+      }
+    : {
+        greet: 'Welcome',
+        sub: 'Prime Trade Bot — your premium OTC trading assistant',
+        punch: 'Live PO prices · precise signals · VIP analytics',
+        hint: 'Open PO on PC with Bridge enabled for real-time pairs',
+        tap: 'Get started',
+      };
 
   return (
     <AnimatePresence onExitComplete={onDone}>

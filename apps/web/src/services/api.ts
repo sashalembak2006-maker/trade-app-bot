@@ -93,7 +93,6 @@ export interface UserProfile {
   isBanned: boolean;
   platformAccountId?: string;
   signalCount?: number;
-  language?: string;
 }
 
 export interface AccessStatus {
@@ -151,8 +150,6 @@ export const api = {
   getMe: () => fetchJson<UserProfile>('/api/me'),
   getAccessStatus: () => fetchJson<AccessStatus>('/api/access-status'),
   sync: () => fetchJson<UserProfile>('/api/sync', { method: 'POST', body: '{}' }),
-  setLanguage: (language: string) =>
-    fetchJson<UserProfile>('/api/language', { method: 'POST', body: JSON.stringify({ language }) }),
   register: (platformAccountId: string) =>
     fetchJson<UserProfile>('/api/register', {
       method: 'POST',

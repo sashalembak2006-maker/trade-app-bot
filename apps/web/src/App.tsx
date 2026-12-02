@@ -9,11 +9,10 @@ import { useTelegram } from './hooks/useTelegram';
 import { api, setTelegramProfile, type AccessStatus } from './services/api';
 import { initTelegramWebApp } from './services/telegram';
 import { loadRuntimeConfig } from './services/runtime-config';
-import { resolveAppLanguage } from './i18n/language';
 
 function AppRouter() {
   const { user } = useTelegram();
-  const { setAccessStatus, setUserProfile, setLanguage } = useAppStore();
+  const { setAccessStatus, setUserProfile } = useAppStore();
   const [accessStatus, setLocalAccess] = useState<AccessStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState('');
@@ -29,11 +28,7 @@ function AppRouter() {
       const profile = await api.getMe().catch(() => null);
       setLocalAccess(access);
       setAccessStatus(access);
-      if (profile) {
-        setUserProfile(profile);
-        const lang = resolveAppLanguage(profile.language);
-        if (lang) setLanguage(lang);
-      }
+      if (profile) setUserProfile(profile);
       return access;
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Помилка зʼєднання з API';
@@ -42,7 +37,7 @@ function AppRouter() {
     } finally {
       setLoading(false);
     }
-  }, [user.id, user.firstName, user.username, setAccessStatus, setUserProfile, setLanguage]);
+  }, [user.id, user.firstName, user.username, setAccessStatus, setUserProfile]);
 
   useEffect(() => {
     initTelegramWebApp();
