@@ -277,11 +277,9 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                   type="button"
                   onClick={() => setTab(item.id)}
                   className={`flex min-h-[62px] flex-col items-center justify-center gap-1 border ${
-                    item.id === 'bonus'
-                      ? 'border-[#00E58A] bg-[#00E58A] text-[#04140e]'
-                      : active
-                        ? 'border-[#00E58A] bg-[#00E58A]/12 text-[#00E58A]'
-                        : 'border-transparent text-[#c9ddd4]'
+                    active
+                      ? 'border-[#00E58A] bg-[#00E58A]/12 text-[#00E58A]'
+                      : 'border-transparent text-[#c9ddd4]'
                   }`}
                 >
                   <NavIcon id={item.id} />

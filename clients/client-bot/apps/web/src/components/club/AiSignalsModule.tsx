@@ -85,6 +85,12 @@ function plausiblePrice(symbol: string, price: number): boolean {
   return price > 0.2 && price < 5;
 }
 
+function formatShown(price: number, exact: boolean): string {
+  if (!exact) return formatEntry(price);
+  const digits = price >= 1000 ? 2 : price >= 20 ? 3 : 5;
+  return price.toFixed(digits);
+}
+
 function formatEntry(price: number): string {
   if (price >= 1000) return price.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (price >= 20) return price.toFixed(3);
@@ -246,6 +252,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const [endsAt, setEndsAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [entry, setEntry] = useState<number | null>(null);
+  const [priceFromPhoto, setPriceFromPhoto] = useState(false);
   const [pulse, setPulse] = useState(0);
   const [analysisId, setAnalysisId] = useState('');
 
@@ -259,7 +266,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const strength = report?.status === 'signal' ? dealStrength(report) : null;
   const totalSeconds = Math.max(1, Math.round(dealDuration(timeframe) / 1000));
   const secondsLeft = phase === 'live' ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
-  const shownPrice = entry == null ? null : entry * (1 + pulse * 0.00012);
+  const shownPrice = entry == null ? null : priceFromPhoto ? entry : entry * (1 + pulse * 0.00012);
   const chartBars = report?.status === 'signal' && shownPrice != null ? seenBars(report, entry ?? shownPrice, Math.round(timeframeToMs(timeframe) / 1000)) : [];
   const liveBars = chartBars.length > 0 && shownPrice != null ? pulseLast(chartBars, shownPrice) : chartBars;
 
@@ -275,7 +282,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   }, [screen, phase, endsAt]);
 
   const openDeal = (next: ChartVisionReport, at: string, nextCover: number) => {
-    const price = marketQuote(asset, assets);
+    const photoPrice = next.quote != null && plausiblePrice(asset, next.quote) ? next.quote : null;
+    const price = photoPrice ?? marketQuote(asset, assets);
+    setPriceFromPhoto(photoPrice != null);
     if (nextCover === 0) setAnalysisId(`ai_${at}`);
     setReport(next);
     setAnalyzedAt(at);
@@ -591,7 +600,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               <div className="border border-white/15 bg-[#070d0b] px-4 py-6">
                 <p className="font-sharp text-2xl tracking-wide text-[#F5F7F6]">Свічки не відділились</p>
                 <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{report.summary}</p>
-                <p className="mt-3 text-sm text-[#F5F7F6]">Ринок: {shownPrice != null ? formatEntry(shownPrice) : '—'}</p>
+                <p className="mt-3 text-sm text-[#F5F7F6]">Ринок: {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : '—'}</p>
                 <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Новий аналіз</button>
               </div>
             ) : phase === 'won' || phase === 'loss' ? (
@@ -608,7 +617,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   {phase === 'won' ? 'УГОДА ЗАЙШЛА' : 'УГОДА НЕ ЗАЙШЛА'}
                 </p>
                 <p className="mt-2 text-[11px] tracking-[0.2em] text-[#84958F]">Результат додано до статистики</p>
-                <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? 'Вниз' : 'Вгору'} · {shownPrice != null ? formatEntry(shownPrice) : ''}</p>
+                <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? 'Вниз' : 'Вгору'} · {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : ''}</p>
                 {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">Перекриттів: {cover}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">НОВИЙ АНАЛІЗ</button>
@@ -629,7 +638,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                           animate={{ opacity: 1, y: 0 }}
                           className="font-sharp mt-1 text-[2rem] leading-none tracking-wide text-[#F5F7F6]"
                         >
-                          {shownPrice != null ? formatEntry(shownPrice) : '—'}
+                          {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : '—'}
                         </motion.p>
                       </div>
                       <div className="pt-4 text-right">
