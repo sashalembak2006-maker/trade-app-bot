@@ -79,7 +79,7 @@ const QUICK: { id: ClubTab; title: string; text: string; glow?: boolean }[] = [
   { id: 'signals', title: 'Сигнали', text: 'Торгові можливості' },
   { id: 'ai', title: 'AI Сигнали', text: 'Аналіз ринку з AI', glow: true },
   { id: 'stats', title: 'Статистика', text: 'Зайшло і перекриття' },
-  { id: 'learn', title: 'Навчання', text: 'Уроки та стратегії' },
+  { id: 'learn', title: 'Академія', text: 'Уроки по черзі, з XP' },
   { id: 'community', title: 'Спільнота', text: 'Чат команди' },
 ];
 
@@ -159,15 +159,19 @@ export function HomeDashboard({
         </div>
       )}
 
-      <section className="relative overflow-hidden rounded-[28px] border border-[#00E58A]/20 bg-[#06140F] p-4">
+      <section className="relative overflow-hidden border border-[#00E58A]/25 bg-[#06140F] p-4">
+        <motion.div
+          className="pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#00E58A]/10 to-transparent"
+          animate={{ x: ['-40%', '280%'] }}
+          transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut', repeatDelay: 1.4 }}
+        />
         <div className="relative z-10 max-w-[62%]">
-          <h2 className="font-serif text-[26px] leading-tight text-[#F5F7F6]">
-            <span aria-hidden>👋 </span>
-            {name ? `Вітаю, ${name}!` : 'Вітаю!'}
+          <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">КЛУБ ДАМІРА</p>
+          <h2 className="font-sharp mt-1 text-[1.7rem] leading-none tracking-[0.04em] text-[#F5F7F6]">
+            {name ? `Вітаю, ${name}` : 'Вітаю'}
           </h2>
-          <p className="mt-2 text-sm text-[#d7ebe3]">Радий бачити тебе у Клубі Даміра.</p>
           <p className="mt-3 text-[12px] leading-relaxed text-[#84958F]">
-            Твій особистий торговий помічник. Аналітика ринку, AI-сигнали та професійні інструменти для трейдингу.
+            Зал для своїх угод. Ціна сигналу береться зі знімка, академія відкриває наступний урок лише після попереднього.
           </p>
         </div>
         <div className="pointer-events-none absolute -right-2 top-0 h-full w-[52%]">
@@ -193,7 +197,7 @@ export function HomeDashboard({
               <MenuIcon kind={item.id} />
               <span className="text-[#84958F]">›</span>
             </div>
-            <p className="mt-2 text-sm font-semibold text-[#F5F7F6]">{item.title}</p>
+            <p className="font-sharp mt-2 text-[15px] tracking-[0.04em] text-[#F5F7F6]">{item.title}</p>
             <p className="mt-0.5 text-[11px] text-[#84958F]">{item.text}</p>
           </motion.button>
         ))}
@@ -202,7 +206,7 @@ export function HomeDashboard({
       <button type="button" onClick={() => onOpen('ai')} className="flex w-full items-center justify-between rounded-[24px] border border-[#00E58A]/35 bg-[#06140F] p-4 text-left">
         <div>
           <p className="text-sm font-semibold text-[#F5F7F6]">AI СИГНАЛИ</p>
-          <p className="mt-1 text-[11px] text-[#84958F]">Аналіз ринку, коли стрічка рішень підключена</p>
+          <p className="mt-1 text-[11px] text-[#84958F]">Фото графіка, ціна зі знімка, напрям угоди.</p>
           <span className="mt-3 inline-flex rounded-full bg-[#00E58A] px-3 py-1.5 text-[11px] font-semibold text-[#04140e]">Переглянути сигнали →</span>
         </div>
       </button>

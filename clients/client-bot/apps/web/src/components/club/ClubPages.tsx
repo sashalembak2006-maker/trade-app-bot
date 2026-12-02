@@ -3,24 +3,26 @@ import type { Asset } from '../../types';
 import type { AccessStatus, UserProfile } from '../../services/api';
 import type { TelegramUser } from '../../services/telegram';
 import { clubJournalStats, journalForPeriod, type ClubTrade, type JournalPeriod } from '../../services/club-journal';
-import { LearningSection } from '../sections/LearningSection';
-import { IndicatorsSection } from '../sections/IndicatorsSection';
-import { NewsSection } from '../sections/NewsSection';
-import { CalculatorSection } from '../sections/CalculatorSection';
-import { MarketAnalysisSection } from '../sections/MarketAnalysisSection';
+import { Academy } from './Academy';
+import { readAcademyProgress } from '../../services/academy';
 
 const BOT = (import.meta.env.VITE_BOT_USERNAME as string | undefined)?.replace(/^@/, '') || 'damirtrading_bot';
 const FOUNDER = (import.meta.env.VITE_FOUNDER_USERNAME as string | undefined)?.replace(/^@/, '') || 'damir';
 
-export function SignalsPage({ journal, onMarket }: { journal: ClubTrade[]; onMarket: () => void }) {
+export function SignalsPage({ journal, onMarket, onAi }: { journal: ClubTrade[]; onMarket: () => void; onAi: () => void }) {
   return (
     <div className="space-y-3">
-      <h2 className="font-serif text-2xl text-[#F5F7F6]">Сигнали</h2>
-      <p className="text-xs leading-relaxed text-[#84958F]">
-        Новий сигнал відкривається з картки пари на ринку. Тут лишаються угоди, які ти сам позначив.
-      </p>
-      <button type="button" onClick={onMarket} className="w-full rounded-2xl bg-[#00E58A] py-3 text-sm font-semibold text-[#04140e]">
-        Обрати пару
+      <div>
+        <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">ЗАЛ</p>
+        <h2 className="font-sharp text-[1.8rem] leading-none tracking-[0.06em] text-[#F5F7F6]">СИГНАЛИ</h2>
+      </div>
+      <button type="button" onClick={onAi} className="w-full border border-[#00E58A]/40 bg-[#070d0b] px-4 py-4 text-left shadow-[0_0_24px_rgba(0,229,138,0.08)]">
+        <p className="font-sharp text-lg tracking-[0.08em] text-[#00E58A]">AI ЗІ ЗНІМКА</p>
+        <p className="mt-1 text-[12px] leading-relaxed text-[#84958F]">Ціна береться з фото. Далі напрям, сила і час угоди.</p>
+      </button>
+      <button type="button" onClick={onMarket} className="w-full border border-white/15 px-4 py-3 text-left">
+        <p className="text-sm text-[#F5F7F6]">Пара з ринку</p>
+        <p className="mt-1 text-[11px] text-[#84958F]">Окреме вікно угоди по вибраній парі.</p>
       </button>
       {journal.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">
@@ -161,35 +163,7 @@ export function AiScreenPage({ assets }: { assets: Asset[] }) {
 }
 
 export function LearnPage() {
-  const [extra, setExtra] = useState<'learn' | 'indicators' | 'news' | 'calc' | 'analysis'>('learn');
-  return (
-    <div className="space-y-3">
-      <h2 className="font-serif text-2xl text-[#F5F7F6]">Навчання</h2>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {([
-          ['learn', 'Уроки'],
-          ['indicators', 'Індикатори'],
-          ['news', 'Новини'],
-          ['calc', 'Калькулятор'],
-          ['analysis', 'Аналіз'],
-        ] as const).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setExtra(id)}
-            className={`rounded-full px-3 py-1.5 text-[11px] ${extra === id ? 'bg-[#00E58A]/15 text-[#00E58A]' : 'text-[#84958F]'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {extra === 'learn' && <LearningSection />}
-      {extra === 'indicators' && <IndicatorsSection />}
-      {extra === 'news' && <NewsSection />}
-      {extra === 'calc' && <CalculatorSection />}
-      {extra === 'analysis' && <MarketAnalysisSection />}
-    </div>
-  );
+  return <Academy />;
 }
 
 export function CommunityPage() {
@@ -227,9 +201,26 @@ export function ProfilePage({
   onLanguage: () => void;
   languageLabel: string;
 }) {
+  const xp = readAcademyProgress();
+  const span = xp.nextRankAt ?? Math.max(xp.total, 1);
   return (
     <div className="space-y-3">
       <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">ПРОФІЛЬ</h2>
+      <div className="border border-[#00E58A]/30 bg-[#070d0b] px-4 py-3">
+        <div className="flex items-end justify-between">
+          <div>
+            <p className="text-[10px] tracking-[0.18em] text-[#84958F]">РАНГ</p>
+            <p className="font-sharp text-2xl leading-none text-[#00E58A]">{xp.rank}</p>
+          </div>
+          <p className="font-sharp text-2xl leading-none text-[#F5F7F6]">{xp.total} XP</p>
+        </div>
+        <div className="mt-3 h-[2px] bg-white/10">
+          <div className="h-full bg-[#00E58A]" style={{ width: `${Math.min(100, (xp.total / span) * 100)}%` }} />
+        </div>
+        <p className="mt-2 text-[11px] text-[#84958F]">
+          Академія {xp.doneCount}/5 · {xp.lessons} XP · угоди {xp.trades} XP
+        </p>
+      </div>
       <div className="rounded-[28px] border border-white/10 bg-[#06140F] p-5">
         <div className="flex items-center gap-3">
           {liveUser?.photoUrl ? (

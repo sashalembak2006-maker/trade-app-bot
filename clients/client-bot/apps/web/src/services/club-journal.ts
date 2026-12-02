@@ -1,3 +1,5 @@
+import { noteTradeXp } from './academy';
+
 export type ClubTradeResult = 'win' | 'cover' | 'loss';
 
 export interface ClubTrade {
@@ -49,6 +51,9 @@ export function recordClubTrade(trade: Omit<ClubTrade, 'id' | 'at'> & { at?: str
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
     /* private mode */
+  }
+  if (entry.result === 'win' || entry.result === 'loss') {
+    noteTradeXp(entry.analysisId || entry.id, entry.result);
   }
   window.dispatchEvent(new Event(EVENT));
   return entry;

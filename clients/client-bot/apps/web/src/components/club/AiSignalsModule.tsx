@@ -454,9 +454,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
 
             <div>
               <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Час угоди</p>
-              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+              <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {TIMEFRAMES.map((item) => (
-                  <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`shrink-0 rounded-full px-3 py-2 text-[11px] ${timeframe === item.id ? 'bg-[#00E58A] text-[#04140e]' : 'border border-white/10 text-[#84958F]'}`}>
+                  <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`border py-2.5 font-sharp text-[13px] tracking-[0.08em] ${timeframe === item.id ? 'border-[#00E58A] bg-[#00E58A]/10 text-[#00E58A] shadow-[0_0_16px_rgba(0,229,138,0.16)]' : 'border-white/10 text-[#84958F]'}`}>
                     {item.label}
                   </button>
                 ))}
@@ -537,23 +537,27 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                 <div className="overflow-hidden border border-white/15 bg-[#070d0b]">
                   <div className={`h-[2px] ${sell ? 'bg-rose-400' : 'bg-[#00E58A]'}`} />
                   <div className="px-4 py-3">
-                    <div className="flex items-end justify-between gap-3">
+                    <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="text-[10px] tracking-[0.22em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
+                        <p className="mt-1 text-[10px] tracking-[0.14em] text-[#84958F]">Ціна зі знімка</p>
                         <motion.p
                           initial={{ opacity: 0, y: 6 }}
                           animate={{ opacity: 1, y: 0 }}
-                          className={`font-sharp mt-1 text-[1.65rem] leading-none tracking-[0.08em] ${sell ? 'text-rose-300' : 'text-[#00E58A]'}`}
+                          className="font-sharp mt-1 text-[2rem] leading-none tracking-wide text-[#F5F7F6]"
                         >
-                          {sell ? 'ВНИЗ' : 'ВГОРУ'}
+                          {entry != null ? formatEntry(entry) : 'не розпізнана'}
                         </motion.p>
                       </div>
-                      <div className="text-right">
-                        <p className="text-[10px] tracking-[0.14em] text-[#84958F]">Ціна зі знімка</p>
-                        <p className="font-sharp mt-1 text-lg leading-none text-[#F5F7F6]">{entry != null ? formatEntry(entry) : 'не розпізнана'}</p>
+                      <div className="pt-4 text-right">
+                        <p className={`font-sharp text-[1.35rem] leading-none tracking-[0.12em] ${sell ? 'text-rose-300' : 'text-[#00E58A]'}`}>
+                          {sell ? 'ВНИЗ' : 'ВГОРУ'}
+                        </p>
+                        <p className="mt-2 text-[11px] text-[#84958F]">Сила {strength}%</p>
                       </div>
                     </div>
-                    <p className="mt-3 text-[11px] text-[#84958F]">{tfLabel} · сила {strength}% · {pragueStamp(analyzedAt)}</p>
+                    <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{report.summary}</p>
+                    <p className="mt-2 text-[11px] text-[#84958F]">{tfLabel} · {pragueStamp(analyzedAt)}</p>
                     {phase === 'live' && <div className="mt-3"><DealTimer seconds={secondsLeft} total={totalSeconds} sell={sell} /></div>}
                   </div>
                 </div>

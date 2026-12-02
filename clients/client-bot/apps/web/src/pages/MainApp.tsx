@@ -207,7 +207,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
               <ActivesSection />
             </motion.div>
           )}
-          {tab === 'signals' && <SignalsPage journal={journal} onMarket={() => setTab('market')} />}
+          {tab === 'signals' && <SignalsPage journal={journal} onMarket={() => setTab('market')} onAi={() => setTab('ai')} />}
           {tab === 'ai' && <AiSignalsModule assets={assets} onBack={() => setTab('home')} onOpenStats={() => setTab('stats')} />}
           {tab === 'stats' && <StatsPage journal={journal} />}
           {tab === 'learn' && <LearnPage />}
@@ -259,8 +259,8 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
             </motion.div>
           )}
         </main>
-        <nav className="fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-[430px] border-t border-emerald-300/20 bg-[#02140e]/95 px-1.5 pb-[max(0.55rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl">
-          <div className="grid grid-cols-6 gap-1">
+        <nav className="fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-[430px] px-3 pb-[max(0.7rem,env(safe-area-inset-bottom))] pt-2">
+          <div className="grid grid-cols-6 gap-1 border border-[#00E58A]/30 bg-[#04110c]/95 p-1 shadow-[0_0_28px_rgba(0,229,138,0.12)] backdrop-blur-xl">
             {tabs.map((item) => {
               const active = tab === item.id;
               return (
@@ -268,14 +268,14 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl border px-0.5 ${
+                  className={`flex min-h-[62px] flex-col items-center justify-center gap-1 border ${
                     active
-                      ? 'border-[#00E58A] bg-[#00E58A]/15 text-[#00E58A] shadow-[0_0_16px_rgba(0,229,138,0.18)]'
-                      : 'border-white/15 text-slate-200'
+                      ? 'border-[#00E58A] bg-[#00E58A]/12 text-[#00E58A]'
+                      : 'border-transparent text-[#c9ddd4]'
                   }`}
                 >
                   <NavIcon id={item.id} />
-                  <span className="text-[11px] font-semibold leading-none tracking-tight">{item.label}</span>
+                  <span className="font-sharp text-[9px] leading-none tracking-[0.04em]">{item.label}</span>
                 </button>
               );
             })}
