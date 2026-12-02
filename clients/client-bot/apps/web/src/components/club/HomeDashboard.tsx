@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import type { Asset } from '../../types';
 import { ukrainianVocative } from '../../utils/vocative';
 
-export type ClubTab = 'home' | 'market' | 'signals' | 'ai' | 'stats' | 'learn' | 'community' | 'profile';
+export type ClubTab = 'home' | 'market' | 'signals' | 'ai' | 'stats' | 'learn' | 'community' | 'profile' | 'bonus';
 
 function TraderScene() {
   return (
@@ -57,6 +57,13 @@ function MenuIcon({ kind }: { kind: ClubTab }) {
       </svg>
     );
   }
+  if (kind === 'bonus') {
+    return (
+      <svg viewBox="0 0 24 24" className={common} fill="none" stroke="currentColor" strokeWidth="1.7">
+        <path d="M12 3v18M7 8.5c0-1.8 2-3 5-3s5 1.2 5 3-2 2.5-5 2.5-5 .8-5 2.6 2.2 3.4 5 3.4 5-1.4 5-3.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
   if (kind === 'learn') {
     return (
       <svg viewBox="0 0 24 24" className={common} fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -80,7 +87,7 @@ const QUICK: { id: ClubTab; title: string; text: string; glow?: boolean }[] = [
   { id: 'ai', title: 'AI Сигнали', text: 'Аналіз ринку з AI', glow: true },
   { id: 'stats', title: 'Статистика', text: 'Зайшло і перекриття' },
   { id: 'learn', title: 'Академія', text: 'Уроки по черзі, з XP' },
-  { id: 'community', title: 'Спільнота', text: 'Чат команди' },
+  { id: 'bonus', title: '25$ від нас', text: 'Бонус за друга в клуб', glow: true },
 ];
 
 function findQuote(assets: Asset[], needles: string[]): Asset | undefined {

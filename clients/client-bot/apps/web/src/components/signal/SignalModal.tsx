@@ -42,21 +42,6 @@ function formatPrice(price: number) {
   return price.toLocaleString('uk-UA', { maximumFractionDigits: 5 });
 }
 
-function TimerRing({ seconds, total, label, sell }: { seconds: number; total: number; label: string; sell: boolean }) {
-  const left = total > 0 ? Math.max(0, Math.min(1, seconds / total)) : 0;
-  return (
-    <div className="mt-4">
-      <div className="flex items-end justify-between">
-        <p className={`font-sharp text-[2.6rem] leading-none tracking-wide ${seconds <= 5 ? 'text-rose-200' : 'text-[#F5F7F6]'}`}>{label}</p>
-        <p className="pb-1 text-[10px] tracking-[0.28em] text-emerald-200/50">ДО ЕКСПІРАЦІЇ</p>
-      </div>
-      <div className="mt-2 h-[2px] overflow-hidden bg-white/10">
-        <motion.div className="h-full" animate={{ width: `${left * 100}%` }} transition={{ duration: 0.25 }} style={{ background: sell ? '#fb7185' : '#00E58A' }} />
-      </div>
-    </div>
-  );
-}
-
 export function SignalModal() {
   const {
     selectedAsset, signalPhase, signalResult, settlement, martingaleMultiplier,
@@ -425,43 +410,43 @@ export function SignalModal() {
               steps={[...t.loading]}
               activeStep={Math.min(loadingStep, t.loading.length - 1)}
               title={loadingTitle || t.analyzingMarket}
+              durationMs={ANALYSIS_DURATION_MS}
             />
           )}
 
           {signalPhase === 'result' && signalResult && (
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-              <div className="overflow-hidden border border-white/15 bg-[#04110c]">
-                <div className={`h-[2px] ${isCall ? 'bg-[#00E58A]' : 'bg-rose-400'}`} />
-                <div className="flex items-end justify-between px-4 pb-3 pt-3">
-                  <div>
-                    <p className="text-[10px] tracking-[0.32em] text-emerald-100/50">{overlayNum > 0 ? `ПЕРЕКРИТТЯ ×${martingaleMultiplier}` : 'УГОДА'}</p>
-                    <motion.p
-                      initial={{ clipPath: 'inset(0 100% 0 0)' }}
-                      animate={{ clipPath: 'inset(0 0% 0 0)' }}
-                      transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
-                      className={`font-sharp mt-1 text-[2.7rem] leading-none tracking-[0.08em] ${isCall ? 'text-[#00E58A]' : 'text-rose-200'}`}
-                    >
-                      {isCall ? 'ВГОРУ' : 'ВНИЗ'}
-                    </motion.p>
-                  </div>
-                  <p className="pb-1 font-sharp text-2xl leading-none text-[#F5F7F6]">
-                    {entryPrice != null ? formatPrice(entryPrice) : '—'}
-                  </p>
-                </div>
+              <div className={`border px-4 py-4 text-center ${isCall ? 'border-[#00E58A]/40 bg-[#04110c]' : 'border-rose-300/30 bg-[#12080b]'}`}>
+                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{overlayNum > 0 ? `ПЕРЕКРИТТЯ ×${martingaleMultiplier}` : 'УГОДА'}</p>
+                <motion.p
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={`font-sharp mt-2 text-[1.7rem] leading-none tracking-[0.06em] ${isCall ? 'text-[#00E58A]' : 'text-rose-200'}`}
+                >
+                  {isCall ? 'КУПІВЛЯ · ВГОРУ' : 'ПРОДАЖ · ВНИЗ'}
+                </motion.p>
+                <p className="mt-2 font-sharp text-2xl text-[#F5F7F6]">{entryPrice != null ? formatPrice(entryPrice) : formatPrice(signalResult.entryPrice)}</p>
               </div>
-              <TimerRing seconds={seconds} total={totalSeconds} label={formatted} sell={!isCall} />
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-2xl bg-black/30 p-3">
-                  <p className="text-[9px] uppercase tracking-wider text-slate-500">час</p>
-                  <p className="mt-1 text-sm text-emerald-100">{signalResult.timeframe}</p>
-                </div>
-                <div className="rounded-2xl bg-black/30 p-3">
-                  <p className="text-[9px] uppercase tracking-wider text-slate-500">впевненість</p>
-                  <p className="mt-1 text-sm text-emerald-100">{signalResult.confidence}%</p>
-                </div>
-                <div className="rounded-2xl bg-black/30 p-3">
-                  <p className="text-[9px] uppercase tracking-wider text-slate-500">зараз</p>
-                  <p className="mt-1 text-sm text-emerald-100">{formatPrice(signalCurrentPrice ?? signalResult.entryPrice)}</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {[
+                  ['Ринок', signalResult.market === 'OTC' ? 'OTC' : 'Біржа'],
+                  ['Час', signalResult.timeframe],
+                  ['Ризик', signalResult.confidence >= 78 ? 'Низький' : signalResult.confidence >= 68 ? 'Середній' : 'Високий'],
+                  ['Впевненість', `${signalResult.confidence}%`],
+                  ['RSI', String(signalResult.indicators.rsi)],
+                  ['Виплата', signalResult.payout > 0 ? `${signalResult.payout}%` : '—'],
+                ].map(([label, value]) => (
+                  <div key={label} className="border border-white/10 bg-[#070d0b] px-3 py-2.5">
+                    <p className="text-[9px] tracking-[0.16em] text-[#84958F]">{label}</p>
+                    <p className="font-sharp mt-1 text-sm text-[#F5F7F6]">{value}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 text-center">
+                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">ДО ЗАКРИТТЯ</p>
+                <p className={`font-sharp mt-1 text-4xl leading-none ${seconds <= 5 ? 'text-rose-200' : 'text-[#F5F7F6]'}`}>{formatted}</p>
+                <div className="mx-auto mt-3 h-[2px] max-w-[220px] bg-white/10">
+                  <motion.div className="h-full" animate={{ width: `${(totalSeconds > 0 ? Math.max(0, Math.min(1, seconds / totalSeconds)) : 0) * 100}%` }} style={{ background: isCall ? '#00E58A' : '#fb7185' }} />
                 </div>
               </div>
             </motion.div>

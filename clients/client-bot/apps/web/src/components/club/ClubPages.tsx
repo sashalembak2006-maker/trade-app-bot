@@ -166,6 +166,45 @@ export function LearnPage() {
   return <Academy />;
 }
 
+const MANAGER = (import.meta.env.VITE_FOUNDER_USERNAME as string | undefined)?.replace(/^@/, '') || FOUNDER;
+
+export function BonusPage() {
+  const steps = [
+    ['01', 'Маєш друга або знайомого?', 'Якщо є людина, яка хоче зайти в Клуб Даміра, ти можеш отримати $25.'],
+    ['02', 'Друг пише менеджеру', 'Друг сам пише менеджеру в Telegram і вказує, що він від тебе.'],
+    ['03', 'Ти отримуєш бонус', 'Після підтвердження менеджером ти отримуєш $25, а друг заходить у клуб.'],
+  ];
+  return (
+    <div className="space-y-3">
+      <p className="font-sharp text-[11px] tracking-[0.28em] text-[#00E58A]">КЛУБ ДАМІРА</p>
+      <h2 className="font-sharp text-[2.4rem] leading-[0.95] tracking-[0.04em] text-[#F5F7F6]">25$ ВІД НАС</h2>
+      <p className="text-[13px] leading-relaxed text-[#84958F]">Запроси друга в команду клубу — і отримай бонус $25.</p>
+      {steps.map(([index, title, text]) => (
+        <section key={index} className="border border-white/10 bg-[#070d0b] px-4 py-3">
+          <p className="font-sharp text-[11px] tracking-[0.2em] text-[#00E58A]">{index}</p>
+          <p className="font-sharp mt-1 text-lg tracking-[0.04em] text-[#F5F7F6]">{title}</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-[#84958F]">{text}</p>
+        </section>
+      ))}
+      <div className="border border-white/10 px-4 py-3">
+        <p className="text-[10px] tracking-[0.16em] text-[#84958F]">ПРИКЛАД ПОВІДОМЛЕННЯ ВІД ДРУГА</p>
+        <p className="mt-2 border border-white/10 px-3 py-2 text-sm text-[#F5F7F6]">«Я від Васі, хочу зайти в команду»</p>
+        <p className="mt-3 text-[12px] leading-relaxed text-[#84958F]">Бонус $25 нараховується після підтвердження менеджером. Один друг = один бонус. Без підтвердження виплата не здійснюється.</p>
+      </div>
+      <a href={`https://t.me/${MANAGER}`} className="block bg-[#00E58A] py-4 text-center font-sharp text-sm tracking-[0.14em] text-[#04140e]">
+        ЗВʼЯЗАТИСЯ З МЕНЕДЖЕРОМ
+      </a>
+      <p className="text-center text-[12px] text-[#84958F]">Менеджер Telegram: @{MANAGER}</p>
+      <section className="border border-white/10 px-4 py-3">
+        <p className="font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">Правила програми</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">Друг має написати менеджеру самостійно і вказати твоє імʼя або нік.</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">Бонус $25 нараховується лише після підтвердження менеджером та заходу друга в клуб.</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#84958F]">Програма не гарантує автоматичну виплату. Рішення приймає менеджер після перевірки.</p>
+      </section>
+    </div>
+  );
+}
+
 export function CommunityPage() {
   return (
     <div className="space-y-3">

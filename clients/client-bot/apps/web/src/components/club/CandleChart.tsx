@@ -47,7 +47,10 @@ export function CandleChart({
         vertLines: { color: 'rgba(0, 229, 138, 0.08)' },
         horzLines: { color: 'rgba(0, 229, 138, 0.08)' },
       },
-      rightPriceScale: { borderColor: 'rgba(255,255,255,0.12)' },
+      rightPriceScale: {
+        borderColor: 'rgba(255,255,255,0.12)',
+        scaleMargins: { top: 0.22, bottom: 0.22 },
+      },
       timeScale: {
         borderColor: 'rgba(255,255,255,0.12)',
         timeVisible: true,

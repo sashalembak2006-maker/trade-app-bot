@@ -11,7 +11,7 @@ import { ActivesSection } from '../components/sections/ActivesSection';
 import { SignalModal } from '../components/signal/SignalModal';
 import { VipModal } from '../components/vip/VipModal';
 import { HomeDashboard, type ClubTab } from '../components/club/HomeDashboard';
-import { CommunityPage, LearnPage, ProfilePage, SignalsPage, StatsPage } from '../components/club/ClubPages';
+import { BonusPage, CommunityPage, LearnPage, ProfilePage, SignalsPage, StatsPage } from '../components/club/ClubPages';
 import { AiSignalsModule } from '../components/club/AiSignalsModule';
 import { useAppStore } from '../store/useAppStore';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -48,6 +48,13 @@ function NavIcon({ id }: { id: AppTab }) {
     return (
       <svg {...common}>
         <path d="M5 19V10M12 19V5M19 19v-7" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === 'bonus') {
+    return (
+      <svg {...common}>
+        <path d="M12 4v16M8 8.2c0-1.6 1.7-2.7 4-2.7s4 1.1 4 2.7-1.8 2.3-4 2.3-4 .7-4 2.4 1.8 2.8 4 2.8 4-1.2 4-2.8" strokeLinecap="round" />
       </svg>
     );
   }
@@ -165,8 +172,8 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
   const tabs: { id: AppTab; label: string }[] = [
     { id: 'home', label: 'Головна' },
     { id: 'market', label: 'Ринок' },
+    { id: 'bonus', label: '25$' },
     { id: 'signals', label: 'Сигнали' },
-    { id: 'stats', label: 'Статистика' },
     { id: 'learn', label: 'Навчання' },
     { id: 'profile', label: 'Профіль' },
   ];
@@ -211,6 +218,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
           {tab === 'ai' && <AiSignalsModule assets={assets} onBack={() => setTab('home')} onOpenStats={() => setTab('stats')} />}
           {tab === 'stats' && <StatsPage journal={journal} />}
           {tab === 'learn' && <LearnPage />}
+          {tab === 'bonus' && <BonusPage />}
           {tab === 'community' && <CommunityPage />}
           {tab === 'profile' && (
             <motion.div key="profile" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
@@ -269,9 +277,11 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                   type="button"
                   onClick={() => setTab(item.id)}
                   className={`flex min-h-[62px] flex-col items-center justify-center gap-1 border ${
-                    active
-                      ? 'border-[#00E58A] bg-[#00E58A]/12 text-[#00E58A]'
-                      : 'border-transparent text-[#c9ddd4]'
+                    item.id === 'bonus'
+                      ? 'border-[#00E58A] bg-[#00E58A] text-[#04140e]'
+                      : active
+                        ? 'border-[#00E58A] bg-[#00E58A]/12 text-[#00E58A]'
+                        : 'border-transparent text-[#c9ddd4]'
                   }`}
                 >
                   <NavIcon id={item.id} />

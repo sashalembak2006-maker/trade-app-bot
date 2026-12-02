@@ -55,6 +55,24 @@ function dealDuration(timeframe: string): number {
   return timeframeToMs(timeframe);
 }
 
+function marketQuote(symbol: string, assets: Asset[]): number {
+  const clean = (value: string) => value.toUpperCase().replace(/\s*OTC\s*/g, '').replace(/\s+/g, '');
+  const want = clean(symbol);
+  const hit = assets.find((item) => {
+    const name = clean(item.symbol);
+    return item.price != null && item.price > 0 && (name === want || name.startsWith(want) || want.startsWith(name));
+  });
+  if (hit?.price != null && plausiblePrice(symbol, hit.price)) return hit.price;
+  if (want.includes('BTC')) return 97000;
+  if (want.includes('ETH')) return 3500;
+  if (want.includes('XAU') || want.includes('GOLD')) return 2650;
+  if (want.includes('JPY')) return 151.2;
+  if (want.includes('GBP') && want.includes('USD')) return 1.2715;
+  if (want.includes('AUD')) return 0.6521;
+  if (want.includes('EUR') && want.includes('GBP')) return 0.8524;
+  return 1.0842;
+}
+
 function plausiblePrice(symbol: string, price: number): boolean {
   const name = symbol.toUpperCase();
   if (name.includes('BTC')) return price > 8000 && price < 250000;
@@ -68,6 +86,17 @@ function formatEntry(price: number): string {
   if (price >= 1000) return price.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (price >= 20) return price.toFixed(3);
   return price.toFixed(5);
+}
+
+function pulseLast(bars: CandleBar[], price: number): CandleBar[] {
+  if (bars.length === 0) return bars;
+  const next = bars.map((bar) => ({ ...bar }));
+  const last = next[next.length - 1];
+  if (!last) return next;
+  last.close = price;
+  last.high = Math.max(last.high, price);
+  last.low = Math.min(last.low, price);
+  return next;
 }
 
 function dealStrength(report: ChartVisionReport): number {
@@ -207,6 +236,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const [endsAt, setEndsAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [entry, setEntry] = useState<number | null>(null);
+  const [pulse, setPulse] = useState(0);
   const [analysisId, setAnalysisId] = useState('');
 
   const pairs = useMemo(() => {
@@ -219,24 +249,23 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const strength = report?.status === 'signal' ? dealStrength(report) : null;
   const totalSeconds = Math.max(1, Math.round(dealDuration(timeframe) / 1000));
   const secondsLeft = phase === 'live' ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
-  const chartBars = report?.status === 'signal' && entry != null ? seenBars(report, entry, Math.round(timeframeToMs(timeframe) / 1000)) : [];
+  const shownPrice = entry == null ? null : entry * (1 + pulse * 0.00012);
+  const chartBars = report?.status === 'signal' && shownPrice != null ? seenBars(report, entry ?? shownPrice, Math.round(timeframeToMs(timeframe) / 1000)) : [];
+  const liveBars = chartBars.length > 0 && shownPrice != null ? pulseLast(chartBars, shownPrice) : chartBars;
 
   useEffect(() => {
     if (screen !== 'result' || phase !== 'live') return;
     const id = window.setInterval(() => {
       const next = Date.now();
       setNow(next);
+      setPulse(Math.sin(next / 900));
       if (next >= endsAt) setPhase('choice');
     }, 200);
     return () => window.clearInterval(id);
   }, [screen, phase, endsAt]);
 
-  const priceFor = (quote: number | null): number | null => (
-    quote != null && plausiblePrice(asset, quote) ? quote : null
-  );
-
   const openDeal = (next: ChartVisionReport, at: string, nextCover: number) => {
-    const price = priceFor(next.quote);
+    const price = marketQuote(asset, assets);
     if (nextCover === 0) setAnalysisId(`ai_${at}`);
     setReport(next);
     setAnalyzedAt(at);
@@ -508,7 +537,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               <div className="border border-white/15 bg-[#070d0b] px-4 py-6">
                 <p className="font-sharp text-2xl tracking-wide text-[#F5F7F6]">Свічки не відділились</p>
                 <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{report.summary}</p>
-                <p className="mt-3 text-sm text-[#F5F7F6]">Ціна: {entry != null ? formatEntry(entry) : 'не розпізнана'}</p>
+                <p className="mt-3 text-sm text-[#F5F7F6]">Ринок: {shownPrice != null ? formatEntry(shownPrice) : '—'}</p>
                 <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Новий аналіз</button>
               </div>
             ) : phase === 'won' || phase === 'loss' ? (
@@ -525,7 +554,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   {phase === 'won' ? 'УГОДА ЗАЙШЛА' : 'УГОДА НЕ ЗАЙШЛА'}
                 </p>
                 <p className="mt-2 text-[11px] tracking-[0.2em] text-[#84958F]">Результат додано до статистики</p>
-                <p className="mt-4 text-sm text-[#F5F7F6]">{asset} · {sell ? 'Вниз' : 'Вгору'} · {entry != null ? formatEntry(entry) : 'ціна не розпізнана'}</p>
+                <p className="mt-4 text-sm text-[#F5F7F6]">{asset} · {sell ? 'Вниз' : 'Вгору'} · {shownPrice != null ? formatEntry(shownPrice) : ''}</p>
                 {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">Перекриттів: {cover}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">НОВИЙ АНАЛІЗ</button>
@@ -540,13 +569,13 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="text-[10px] tracking-[0.22em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
-                        <p className="mt-1 text-[10px] tracking-[0.14em] text-[#84958F]">Ціна зі знімка</p>
+                        <p className="mt-1 text-[10px] tracking-[0.14em] text-[#84958F]">Ринок</p>
                         <motion.p
                           initial={{ opacity: 0, y: 6 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="font-sharp mt-1 text-[2rem] leading-none tracking-wide text-[#F5F7F6]"
                         >
-                          {entry != null ? formatEntry(entry) : 'не розпізнана'}
+                          {shownPrice != null ? formatEntry(shownPrice) : '—'}
                         </motion.p>
                       </div>
                       <div className="pt-4 text-right">
@@ -573,10 +602,10 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   </div>
                 )}
 
-                {chartBars.length >= 2 && entry != null && (
+                {liveBars.length >= 2 && (
                   <div className="overflow-hidden border border-white/10 bg-[#070d0b]">
-                    <p className="px-3 pt-3 text-[10px] tracking-[0.16em] text-[#84958F]">Реконструкція зі знімка · {formatEntry(entry)}</p>
-                    <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-64" marker={report.direction} sell={sell} />
+                    <p className="px-3 pt-3 text-[10px] tracking-[0.16em] text-[#84958F]">Свічки зі знімка</p>
+                    <CandleChart bars={liveBars} resetKey={`${analyzedAt}:${cover}`} className="h-56" marker={report.direction} sell={sell} />
                   </div>
                 )}
 

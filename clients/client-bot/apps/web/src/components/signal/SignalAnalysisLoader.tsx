@@ -1,13 +1,27 @@
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 
 interface Props {
   steps: string[];
   activeStep: number;
   title: string;
+  durationMs?: number;
 }
 
-export function SignalAnalysisLoader({ steps, activeStep, title }: Props) {
-  const progress = Math.min(100, Math.round(((activeStep + 1) / Math.max(steps.length, 1)) * 100));
+export function SignalAnalysisLoader({ steps, activeStep, title, durationMs = 3500 }: Props) {
+  const [progress, setProgress] = useState(1);
+
+  useEffect(() => {
+    const started = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const ratio = Math.min(1, (now - started) / durationMs);
+      setProgress(Math.max(1, Math.round(ratio * 100)));
+      if (ratio < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [durationMs]);
 
   return (
     <div className="py-2 text-center">
