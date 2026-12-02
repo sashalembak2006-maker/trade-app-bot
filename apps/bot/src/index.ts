@@ -6,13 +6,7 @@ import { Bot, InlineKeyboard, InputFile, type Context } from 'grammy';
 import { syncUser, setUserLanguage, claimDeposit, type SyncedUser } from './api.js';
 import { isAdmin, registerAdminHandlers } from './admin.js';
 import { copy } from './copy.js';
-import {
-  channelLink,
-  DEFAULT_REQUIRED_CHANNEL_ID,
-  DEFAULT_REQUIRED_CHANNEL_URL,
-  parseRequiredChannels,
-  shouldApproveJoin,
-} from './channels.js';
+import { channelLink, parseRequiredChannels, shouldApproveJoin } from './channels.js';
 import {
   LANGS,
   LANG_BUTTONS,
@@ -36,8 +30,8 @@ const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
 const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
 const minDeposit = process.env.MIN_DEPOSIT_AMOUNT ?? '100';
 const channels = parseRequiredChannels(
-  process.env.REQUIRED_CHANNEL_ID || DEFAULT_REQUIRED_CHANNEL_ID,
-  process.env.REQUIRED_CHANNEL_URL || DEFAULT_REQUIRED_CHANNEL_URL,
+  process.env.REQUIRED_CHANNEL_ID ?? '',
+  process.env.REQUIRED_CHANNEL_URL ?? '',
 );
 const verifiableChannels = channels.filter((channel) => channel.id);
 const approveJoinRequests = !['false', '0', 'no'].includes(

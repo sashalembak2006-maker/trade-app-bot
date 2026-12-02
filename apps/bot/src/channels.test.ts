@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import {
   channelIdMatches,
   channelLink,
-  DEFAULT_REQUIRED_CHANNEL_ID,
-  DEFAULT_REQUIRED_CHANNEL_URL,
   parseRequiredChannels,
   shouldApproveJoin,
 } from './channels.js';
@@ -48,16 +46,6 @@ describe('channel membership matching', () => {
   it('builds a public link from an @id', () => {
     assert.equal(channelLink({ id: '@damirtrading', url: '' }), 'https://t.me/damirtrading');
     assert.equal(channelLink({ id: '-100', url: 'https://t.me/+abc' }), 'https://t.me/+abc');
-  });
-});
-
-describe('configured private channel', () => {
-  it('checks membership and approves join requests for the given channel', () => {
-    const [channel] = parseRequiredChannels(DEFAULT_REQUIRED_CHANNEL_ID, DEFAULT_REQUIRED_CHANNEL_URL);
-    assert.equal(channel.id, '-1005629715424');
-    assert.equal(channelLink(channel), 'https://t.me/+Fqq5tEQM3fowOTI0');
-    assert.equal(shouldApproveJoin({ id: -1005629715424 }, [channel], true), true);
-    assert.equal(shouldApproveJoin({ id: -1001 }, [channel], true), false);
   });
 });
 

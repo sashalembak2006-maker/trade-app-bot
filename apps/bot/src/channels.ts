@@ -3,9 +3,6 @@ export type RequiredChannel = {
   url: string;
 };
 
-export const DEFAULT_REQUIRED_CHANNEL_ID = '-1005629715424';
-export const DEFAULT_REQUIRED_CHANNEL_URL = 'https://t.me/+Fqq5tEQM3fowOTI0';
-
 export type ChatRef = {
   id: number;
   username?: string;
