@@ -467,7 +467,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
       <AnimatePresence mode="wait">
         {screen === 'history' && (
           <motion.div key="history" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-2">
-            <h2 className="font-lux text-[1.7rem] font-bold text-[#F7F4EC]">{ai.history}</h2>
+            <h2 className="font-sharp text-[1.35rem] tracking-[0.06em] text-[#F5F7F6]">{ai.history}</h2>
             {history.length === 0 ? (
               <p className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">{ai.noHistory}</p>
             ) : history.map((item) => (
@@ -491,8 +491,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
         {screen === 'invite' && (
           <motion.div key="invite" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
             <div>
-              <h2 className="font-lux text-[1.85rem] font-bold leading-[1.05] text-[#F7F4EC]">{ai.sendTitle}</h2>
-              <p className="mt-3 text-[15px] font-medium leading-relaxed text-[#D5E4DC]">{ai.sendText}</p>
+              <h2 className="font-sharp text-[1.35rem] leading-tight tracking-[0.04em] text-[#F5F7F6]">{ai.sendTitle}</h2>
+              <p className="mt-2 font-sharp text-[13px] font-normal leading-snug tracking-[0.02em] text-[#9BB0A8]">{ai.sendText}</p>
             </div>
 
             {!preview ? (
@@ -507,9 +507,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               >
                 <motion.span className="pointer-events-none absolute inset-3 rounded-[22px] border border-[#00E58A]/25" animate={{ opacity: [0.35, 0.9, 0.35] }} transition={{ duration: 2.4, repeat: Infinity }} />
                 <span className="relative mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#00E58A]/40 bg-[#00E58A]/10 text-2xl text-[#00E58A]">↑</span>
-                <p className="relative mt-4 font-lux text-[1.35rem] font-bold text-[#F7F4EC]">{ai.sendBtn}</p>
-                <p className="relative mt-1 text-[13px] font-medium text-[#C9DDD4]">{ai.sendHint}</p>
-                <p className="relative mt-1 text-[12px] font-medium tracking-[0.04em] text-[#9BB0A8]">{ai.sendFormats}</p>
+                <p className="relative mt-4 font-sharp text-lg tracking-[0.06em] text-[#F5F7F6]">{ai.sendBtn}</p>
+                <p className="relative mt-1 font-sharp text-[12px] font-normal tracking-[0.03em] text-[#9BB0A8]">{ai.sendHint}</p>
+                <p className="relative mt-1 font-sharp text-[11px] font-normal tracking-[0.06em] text-[#84958F]">{ai.sendFormats}</p>
               </button>
             ) : (
               <div
@@ -535,13 +535,13 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             <button type="button" onClick={() => setPairOpen(true)} className="flex w-full items-center justify-between rounded-[24px] border border-white/10 bg-[#06140F] px-4 py-4 text-left">
               <span>
                 <span className="block text-[10px] uppercase tracking-[0.16em] text-[#84958F]">{ai.pairOnPhoto}</span>
-                <span className="mt-1 block font-sans text-xl font-bold tracking-[0.03em] text-[#F5F7F6]">{asset}</span>
+                <span className="mt-1 block font-sharp text-[15px] tracking-[0.06em] text-[#F5F7F6]">{asset}</span>
               </span>
               <span className="rounded-full border border-[#00E58A]/40 px-3 py-1 text-[11px] text-[#00E58A]">{ai.change}</span>
             </button>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {FEATURED.map((symbol) => (
-                <button key={symbol} type="button" onClick={() => setAsset(symbol)} className={`shrink-0 rounded-full px-3 py-2 font-sans text-[11px] font-bold tracking-[0.02em] ${asset === symbol ? 'bg-[#00E58A] text-[#04140e]' : 'bg-[#06140F] text-[#84958F]'}`}>
+                <button key={symbol} type="button" onClick={() => setAsset(symbol)} className={`shrink-0 rounded-full px-3 py-2 font-sharp text-[12px] tracking-[0.06em] ${asset === symbol ? 'bg-[#00E58A] text-[#04140e]' : 'bg-[#06140F] text-[#C9DDD4]'}`}>
                   {symbol.replace(' OTC', '')}
                 </button>
               ))}
@@ -715,14 +715,14 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3">
           <div className="max-h-[78vh] w-full max-w-[430px] overflow-hidden rounded-[28px] border border-[#00E58A]/25 bg-[#06140F]">
             <div className="flex items-center justify-between px-4 pt-4">
-              <p className="font-lux text-xl font-bold text-[#F7F4EC]">{ai.pairOnPhoto}</p>
+              <p className="font-sharp text-lg tracking-[0.06em] text-[#F5F7F6]">{ai.pairOnPhoto}</p>
               <button type="button" onClick={() => setPairOpen(false)} className="text-sm text-[#84958F]">{copy.close}</button>
             </div>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={ai.findPair} className="mx-4 mt-3 w-[calc(100%-2rem)] rounded-2xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-[#F5F7F6] outline-none" />
             <div className="mt-3 max-h-[52vh] space-y-1 overflow-y-auto px-3 pb-4">
               {filtered.map((symbol) => (
                 <button key={symbol} type="button" onClick={() => { setAsset(symbol); setPairOpen(false); setQuery(''); }} className={`flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left text-sm ${symbol === asset ? 'bg-[#00E58A]/15 text-[#00E58A]' : 'text-[#F5F7F6]'}`}>
-                  <span className="font-sans font-bold tracking-[0.02em]">{symbol}</span>
+                  <span className="font-sharp tracking-[0.04em]">{symbol}</span>
                   {symbol === asset && <span>✓</span>}
                 </button>
               ))}

@@ -1,11 +1,10 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Manrope', 'Inter', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
   --font-display: 'Cinzel', 'Times New Roman', serif;
   --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-sharp: 'Oswald', 'Arial Narrow', sans-serif;
-  --font-lux: 'Manrope', 'Inter', system-ui, sans-serif;
 
   --color-prime-bg: #03110c;
   --color-prime-surface: #071a13;
@@ -24,7 +23,6 @@
 .font-display { font-family: var(--font-display); }
 .font-serif { font-family: var(--font-serif); }
 .font-sharp { font-family: var(--font-sharp); }
-.font-lux { font-family: var(--font-lux); font-weight: 700; letter-spacing: -0.02em; }
 
 * {
   box-sizing: border-box;
