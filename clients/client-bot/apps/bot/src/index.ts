@@ -3,7 +3,7 @@ import { existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Bot, InlineKeyboard, InputFile, type Context } from 'grammy';
-import { syncUser, claimDeposit } from './api.js';
+import { syncUser, claimDeposit, inviteUser, type SyncedUser } from './api.js';
 import { isAdmin, registerAdminHandlers } from './admin.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -18,6 +18,12 @@ const supportUrl = process.env.SUPPORT_URL ?? 'https://t.me/clienttradebot';
 const reviewsUrl = process.env.REVIEWS_URL ?? 'https://t.me/clienttradebot';
 const requiredChannelId = process.env.REQUIRED_CHANNEL_ID ?? '';
 const requiredChannelUrl = process.env.REQUIRED_CHANNEL_URL ?? '';
+const autoInviteOnSubscribe = !['false', '0', 'no'].includes(
+  (process.env.AUTO_INVITE_ON_SUBSCRIBE ?? 'true').trim().toLowerCase(),
+);
+const onboardingVideoFileId = process.env.ONBOARDING_VIDEO_FILE_ID ?? '';
+const onboardingVideoUrl = process.env.ONBOARDING_VIDEO_URL ?? '';
+const onboardingVideoPath = join(__dirname, '..', 'assets', 'onboarding.mp4');
 const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
 const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
 const adminIds = (process.env.TELEGRAM_ADMIN_IDS ?? process.env.ADMIN_TELEGRAM_IDS ?? '')
@@ -121,6 +127,97 @@ function subscribeKeyboard(): InlineKeyboard {
   return kb;
 }
 
+function needsRegistration(user: SyncedUser): boolean {
+  if (user.platformAccountId) return false;
+  return !['registered', 'pending_deposit', 'deposited', 'vip'].includes(user.status);
+}
+
+function channelMatches(chatId: number, username?: string): boolean {
+  if (!requiredChannelId) return true;
+  if (String(chatId) === requiredChannelId) return true;
+  const handle = requiredChannelId.replace(/^@/, '').toLowerCase();
+  return Boolean(username && username.toLowerCase() === handle);
+}
+
+function registrationKeyboard(): InlineKeyboard {
+  const kb = new InlineKeyboard().url('📝 Реєстрація', pocketUrl);
+  if (isHttpsUrl(webAppUrl)) {
+    kb.row().webApp('✅ Я зареєструвався', webAppUrl);
+  }
+  return kb;
+}
+
+function registrationCaption(): string {
+  return (
+    `Крок 1 · Реєстрація\n\n` +
+    `Відео вище показує, як створити акаунт на Pocket Option.\n\n` +
+    `1. Натисни «Реєстрація»\n` +
+    `2. Вкажи пошту і пароль\n` +
+    `3. Постав галочку угоди і натисни Sign Up\n` +
+    `4. Підтвердь валюту акаунта і зайди в термінал\n\n` +
+    `Коли акаунт готовий, натисни «Я зареєструвався» і вкажи свій Pocket Option ID.`
+  );
+}
+
+async function grantInvite(telegramId: number) {
+  if (!autoInviteOnSubscribe) return;
+  const adminId = adminIds[0] ?? String(telegramId);
+  try {
+    await inviteUser(String(telegramId), adminId);
+  } catch (e) {
+    logBot('warn', 'auto invite failed', e instanceof Error ? e.message : e);
+  }
+}
+
+async function sendRegistrationStep(ctx: Context) {
+  const caption = registrationCaption();
+  const reply_markup = registrationKeyboard();
+  try {
+    if (onboardingVideoFileId) {
+      await ctx.replyWithVideo(onboardingVideoFileId, { caption, reply_markup });
+      return;
+    }
+    if (onboardingVideoUrl) {
+      await ctx.replyWithVideo(onboardingVideoUrl, { caption, reply_markup });
+      return;
+    }
+    if (existsSync(onboardingVideoPath)) {
+      await ctx.replyWithVideo(new InputFile(onboardingVideoPath), { caption, reply_markup });
+      return;
+    }
+    await ctx.reply(caption, { reply_markup });
+  } catch (e) {
+    logBot('warn', 'registration video failed, sending text', e instanceof Error ? e.message : e);
+    await ctx.reply(caption, { reply_markup }).catch(() => undefined);
+  }
+}
+
+async function sendAfterSubscription(ctx: Context, user: SyncedUser | null, isBotAdmin: boolean) {
+  if (!user) {
+    if (isBotAdmin) {
+      await sendWelcomeMessage(ctx, true);
+    } else {
+      await ctx.reply(SERVICE_UNAVAILABLE_MSG);
+    }
+    return;
+  }
+  if (user.isBanned) {
+    await ctx.reply('⛔ *Доступ заблоковано*\n\nЗверніться до адміністратора.', { parse_mode: 'Markdown' });
+    return;
+  }
+  await grantInvite(Number(user.telegramId));
+  if (needsRegistration(user)) {
+    await sendRegistrationStep(ctx);
+    return;
+  }
+  const limited = isBotAdmin || hasLimitedAccess(user) || autoInviteOnSubscribe;
+  if (!limited) {
+    await ctx.reply('🔒 Доступ закритий. Зверніться до адміністратора або очікуйте запрошення.');
+    return;
+  }
+  await sendWelcomeMessage(ctx, true);
+}
+
 async function sendWelcomeMessage(ctx: Context, showWebApp: boolean) {
   const caption = buildWelcomeCaption();
   const reply_markup = buildWelcomeKeyboard(showWebApp);
@@ -172,24 +269,15 @@ async function handleStart(ctx: Context) {
     if (requiredChannelId && !channelOk) {
       await ctx.reply(
         `📢 *Підпишіться на канал*\n\n` +
-          `Для доступу до ${botDisplayName} потрібна підписка на наш канал.\n\n` +
+          `Для доступу до ${botDisplayName} потрібна підписка на канал клубу.\n` +
+          `Якщо канал попросить заявку, її буде прийнято автоматично.\n\n` +
           `Після підписки натисніть «Перевірити підписку».`,
         { parse_mode: 'Markdown', reply_markup: subscribeKeyboard() },
       );
       return;
     }
 
-    const limited = isBotAdmin || hasLimitedAccess(user);
-    if (!limited) {
-      await ctx.reply(
-        '🔒 Доступ закритий. Зверніться до адміністратора або очікуйте запрошення.',
-        { reply_markup: buildWelcomeKeyboard(false) },
-      );
-      return;
-    }
-
-    const showWebApp = channelOk && limited;
-    await sendWelcomeMessage(ctx, showWebApp);
+    await sendAfterSubscription(ctx, user, isBotAdmin);
   } catch (e) {
     logBot('error', 'handleStart failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
     await ctx.reply(SERVICE_UNAVAILABLE_MSG).catch(() => undefined);
@@ -197,6 +285,23 @@ async function handleStart(ctx: Context) {
 }
 
 bot.command('start', handleStart);
+
+bot.on('chat_join_request', async (ctx) => {
+  if (!autoInviteOnSubscribe) return;
+  const request = ctx.chatJoinRequest;
+  if (!channelMatches(request.chat.id, request.chat.username)) return;
+  try {
+    await ctx.api.approveChatJoinRequest(request.chat.id, request.from.id);
+    logBot('info', 'join request approved', { chatId: request.chat.id, userId: request.from.id });
+    await ctx.api.sendMessage(
+      request.from.id,
+      '✅ Заявку прийнято.\n\nНатисни «Перевірити підписку», щоб відкрити крок 1.',
+      { reply_markup: subscribeKeyboard() },
+    );
+  } catch (e) {
+    logBot('warn', 'join request approve failed', e instanceof Error ? e.message : e);
+  }
+});
 
 bot.callbackQuery('menu:check_sub', async (ctx) => {
   const from = ctx.from;
@@ -212,35 +317,10 @@ bot.callbackQuery('menu:check_sub', async (ctx) => {
       return;
     }
 
-    await ctx.answerCallbackQuery();
+    await ctx.answerCallbackQuery({ text: '✅ Підписку підтверджено' });
 
     const user = await syncUser(from.id, from);
     const isBotAdmin = isAdmin(String(from.id), adminIds);
-
-    if (!user) {
-      if (isBotAdmin) {
-        try {
-          if (ctx.callbackQuery.message) {
-            await ctx.deleteMessage().catch(() => undefined);
-          }
-        } catch {
-          /* ignore */
-        }
-        await sendWelcomeMessage(ctx, true);
-      } else {
-        await ctx.reply(SERVICE_UNAVAILABLE_MSG);
-      }
-      return;
-    }
-
-    if (!isBotAdmin && !hasLimitedAccess(user)) {
-      await ctx.editMessageText(
-        '🔒 Доступ закритий. Зверніться до адміністратора або очікуйте запрошення.',
-        { reply_markup: buildWelcomeKeyboard(false) },
-      );
-      return;
-    }
-
     try {
       if (ctx.callbackQuery.message) {
         await ctx.deleteMessage().catch(() => undefined);
@@ -248,7 +328,7 @@ bot.callbackQuery('menu:check_sub', async (ctx) => {
     } catch {
       /* ignore */
     }
-    await sendWelcomeMessage(ctx, true);
+    await sendAfterSubscription(ctx, user, isBotAdmin);
   } catch (e) {
     logBot('error', 'menu:check_sub failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
     await ctx.answerCallbackQuery().catch(() => undefined);
@@ -369,6 +449,7 @@ bot.catch((err) => {
 });
 
 bot.start({
+  allowed_updates: ['message', 'callback_query', 'chat_join_request'],
   onStart: (info) =>
     logBot('info', `${botDisplayName} @${info.username} started (admins: ${adminIds.length})`),
 });
