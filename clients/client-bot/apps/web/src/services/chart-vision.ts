@@ -27,6 +27,8 @@ export interface ChartVisionReport {
   };
   /** Image-space OHLC, y grows downward. Used to redraw the candles that were actually seen. */
   bars: { open: number; high: number; low: number; close: number }[];
+  /** Price label read from the screenshot, when the digits are clear. */
+  quote: number | null;
   summary: string;
   candleCount: number;
 }
@@ -228,6 +230,7 @@ function insufficientReport(): ChartVisionReport {
     overlay: emptyOverlay(),
     summary: 'На фото не видно окремих зелених і червоних свічок.',
     bars: [],
+    quote: null,
     factors: [
       {
         title: 'Якість графіка',
@@ -431,8 +434,142 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
       low: candle.low,
       close: candle.close,
     })),
+    quote: readScreenshotPrice(width, height, data),
     summary,
   };
+}
+
+const DIGIT_BITS = [
+  ['0', '01110100011000110001100011000101110'],
+  ['1', '00100011000010000100001000010001110'],
+  ['2', '01110100010000100110010001000011111'],
+  ['3', '01110100010000100110000011000101110'],
+  ['4', '00010001100101010010111110001000010'],
+  ['5', '11111100001111000001000011000101110'],
+  ['6', '01110100011000011110100011000101110'],
+  ['7', '11111000010001000100010001000010000'],
+  ['8', '01110100011000101110100011000101110'],
+  ['9', '01110100011000101111000011000101110'],
+] as const;
+
+function matchDigit(bits: string): string | null {
+  let best = 99;
+  let glyph = '';
+  for (const [char, pattern] of DIGIT_BITS) {
+    let distance = 0;
+    for (let i = 0; i < pattern.length; i += 1) if (bits[i] !== pattern[i]) distance += 1;
+    if (distance < best) {
+      best = distance;
+      glyph = char;
+    }
+  }
+  return best <= 10 ? glyph : null;
+}
+
+/** Reads a price printed on the chart screenshot. Returns null when the digits are not clear. */
+export function readScreenshotPrice(width: number, height: number, data: Uint8ClampedArray): number | null {
+  if (width < 40 || height < 40) return null;
+  const text = new Uint8Array(width * height);
+  const at = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    const r = data[i] ?? 0;
+    const g = data[i + 1] ?? 0;
+    const b = data[i + 2] ?? 0;
+    return { r, g, b, max: Math.max(r, g, b), min: Math.min(r, g, b) };
+  };
+  for (let y = 0; y < height; y += 1) {
+    let run = 0;
+    for (let x = 0; x < width; x += 1) {
+      const px = at(x, y);
+      const pale = px.max > 176 && px.max - px.min < 42;
+      if (px.max > 150) run += 1;
+      else run = 0;
+      const thin = px.max > 168 && run <= 3;
+      if (pale || thin) text[y * width + x] = 1;
+    }
+  }
+  const seen = new Uint8Array(width * height);
+  const glyphs: { x: number; y: number; w: number; h: number; char: string }[] = [];
+  const stack: number[] = [];
+  for (let start = 0; start < text.length; start += 1) {
+    if (!text[start] || seen[start]) continue;
+    let minX = width;
+    let maxX = 0;
+    let minY = height;
+    let maxY = 0;
+    let count = 0;
+    stack.push(start);
+    seen[start] = 1;
+    while (stack.length > 0) {
+      const index = stack.pop() ?? 0;
+      const x = index % width;
+      const y = (index - x) / width;
+      count += 1;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (count > 900) break;
+      const neighbors = [
+        index - 1, index + 1, index - width, index + width,
+        index - width - 1, index - width + 1, index + width - 1, index + width + 1,
+      ];
+      for (const next of neighbors) {
+        if (next < 0 || next >= text.length || seen[next] || !text[next]) continue;
+        const nx = next % width;
+        if (Math.abs(nx - x) > 1) continue;
+        seen[next] = 1;
+        stack.push(next);
+      }
+    }
+    const w = maxX - minX + 1;
+    const h = maxY - minY + 1;
+    if (count < 4 || h > 42 || w > 26) continue;
+    if (w <= 7 && h <= 7) {
+      glyphs.push({ x: minX, y: minY, w, h, char: '.' });
+      continue;
+    }
+    if (h < 7 || w < 2) continue;
+    let bits = '';
+    for (let gy = 0; gy < 7; gy += 1) {
+      for (let gx = 0; gx < 5; gx += 1) {
+        const sx = minX + Math.min(w - 1, Math.floor((gx + 0.5) * w / 5));
+        const sy = minY + Math.min(h - 1, Math.floor((gy + 0.5) * h / 7));
+        bits += text[sy * width + sx] ? '1' : '0';
+      }
+    }
+    const char = matchDigit(bits);
+    if (char) glyphs.push({ x: minX, y: minY, w, h, char });
+  }
+  if (glyphs.length < 3) return null;
+  glyphs.sort((a, b) => a.x - b.x);
+  const lines: typeof glyphs[] = [];
+  const overlaps = (a: { y: number; h: number }, b: { y: number; h: number }) => {
+    const shared = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    return shared > Math.min(a.h, b.h) * 0.35;
+  };
+  for (const glyph of glyphs) {
+    const line = lines.find((items) => items.some((item) => overlaps(item, glyph)));
+    if (line) line.push(glyph);
+    else lines.push([glyph]);
+  }
+  let best: number | null = null;
+  let bestScore = 0;
+  for (const line of lines) {
+    line.sort((a, b) => a.x - b.x);
+    const raw = line.map((glyph) => glyph.char).join('');
+    const match = raw.match(/\d{1,6}[.,]\d{2,5}/) ?? raw.match(/\d{3,6}/);
+    if (!match) continue;
+    const value = Number(match[0].replace(',', '.'));
+    if (!Number.isFinite(value) || value <= 0) continue;
+    const midX = line.reduce((sum, glyph) => sum + glyph.x, 0) / line.length;
+    const score = (match[0].includes('.') || match[0].includes(',') ? 4 : 1) + (midX > width * 0.55 ? 3 : 0) + Math.min(line[0]?.h ?? 0, 24) / 12;
+    if (score > bestScore) {
+      bestScore = score;
+      best = value;
+    }
+  }
+  return best;
 }
 
 export async function analyzeImageElement(
@@ -450,7 +587,23 @@ export async function analyzeImageElement(
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('canvas');
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(image, 0, 0, w, h);
   const pixels = ctx.getImageData(0, 0, w, h);
-  return analyzeRgba(w, h, pixels.data, focus);
+  const report = analyzeRgba(w, h, pixels.data, focus);
+  const quoteWidth = Math.min(width, 980);
+  const quoteScale = quoteWidth / Math.max(1, width);
+  const qw = Math.max(1, Math.round(width * quoteScale));
+  const qh = Math.max(1, Math.round(height * quoteScale));
+  const quoteCanvas = document.createElement('canvas');
+  quoteCanvas.width = qw;
+  quoteCanvas.height = qh;
+  const quoteCtx = quoteCanvas.getContext('2d', { willReadFrequently: true });
+  if (quoteCtx) {
+    quoteCtx.imageSmoothingEnabled = false;
+    quoteCtx.drawImage(image, 0, 0, qw, qh);
+    const quotePixels = quoteCtx.getImageData(0, 0, qw, qh);
+    report.quote = readScreenshotPrice(qw, qh, quotePixels.data) ?? report.quote;
+  }
+  return report;
 }

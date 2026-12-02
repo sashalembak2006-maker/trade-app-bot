@@ -1,12 +1,24 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Asset } from '../../types';
-import { analyzeImageElement, recommendExpiration, type ChartFactor, type ChartVisionReport } from '../../services/chart-vision';
+import { analyzeImageElement, type ChartVisionReport } from '../../services/chart-vision';
 import { readChartHistory, saveChartAnalysis, type SavedChartAnalysis } from '../../services/ai-signal-history';
 import { CandleChart } from './CandleChart';
 import type { CandleBar } from '../../services/market-candles';
+import { recordClubTrade } from '../../services/club-journal';
+import { timeframeToMs } from '../../utils/signal-settlement';
+import { useAppStore } from '../../store/useAppStore';
 
 const FEATURED = ['EUR/USD OTC', 'GBP/USD OTC', 'USD/JPY OTC', 'AUD/USD OTC', 'EUR/GBP OTC', 'BTC/USD OTC', 'GOLD OTC'];
+const FALLBACK_PRICE: Record<string, number> = {
+  'EUR/USD OTC': 1.0842,
+  'GBP/USD OTC': 1.2718,
+  'USD/JPY OTC': 156.42,
+  'AUD/USD OTC': 0.6621,
+  'EUR/GBP OTC': 0.8524,
+  'BTC/USD OTC': 67245,
+  'GOLD OTC': 2348.5,
+};
 
 const TIMEFRAMES = [
   { id: '1m', label: '1 хв' },
@@ -17,26 +29,15 @@ const TIMEFRAMES = [
   { id: '4h', label: '4 год' },
 ];
 
-const DEPTHS = [
-  { id: 'short', label: 'Коротко', hint: 'Остання свічка' },
-  { id: 'mid', label: 'Середньо', hint: 'Кілька свічок' },
-  { id: 'full', label: 'Детально', hint: 'Уся структура' },
-] as const;
+const STAGES = ['Дивлюсь на фото', 'Знаходжу свічки', 'Ставлю угоду'];
+const COVER_LABEL = ['Перше перекриття', 'Друге перекриття', 'Третє перекриття'];
 
-const STAGES = [
-  'Дивлюсь на фото',
-  'Знаходжу свічки',
-  'Читаю тіні',
-  'Звіряю структуру',
-  'Обираю напрям',
-  'Готую угоду',
-];
-
-const MIN_MS = 5000;
+const MIN_MS = 4200;
+const COVER_MS = 2200;
 const MAX_BYTES = 10 * 1024 * 1024;
 
-type Depth = (typeof DEPTHS)[number]['id'];
 type Screen = 'invite' | 'scan' | 'result' | 'history';
+type Phase = 'live' | 'choice' | 'won' | 'loss';
 
 function pragueStamp(iso: string): string {
   return new Date(iso).toLocaleString('uk-UA', {
@@ -49,10 +50,36 @@ function pragueStamp(iso: string): string {
   });
 }
 
-function impactClass(impact: ChartFactor['impact']): string {
-  if (impact === 'positive') return 'text-[#00E58A]';
-  if (impact === 'negative') return 'text-rose-300';
-  return 'text-[#84958F]';
+function dealDuration(timeframe: string): number {
+  if (import.meta.env.DEV) {
+    const raw = Number(new URLSearchParams(window.location.search).get('aiTimer'));
+    if (raw >= 500 && raw <= 15000) return raw;
+  }
+  return timeframeToMs(timeframe);
+}
+
+function plausiblePrice(symbol: string, price: number): boolean {
+  const name = symbol.toUpperCase();
+  if (name.includes('BTC')) return price > 8000 && price < 250000;
+  if (name.includes('ETH')) return price > 400 && price < 20000;
+  if (name.includes('GOLD') || name.includes('XAU')) return price > 900 && price < 6000;
+  if (name.includes('JPY')) return price > 50 && price < 400;
+  return price > 0.2 && price < 5;
+}
+
+function formatEntry(price: number): string {
+  if (price >= 1000) return price.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (price >= 20) return price.toFixed(3);
+  return price.toFixed(5);
+}
+
+function dealStrength(report: ChartVisionReport): number {
+  const raw = report.strength ?? 0;
+  if (report.weak || raw < 50) return 55;
+  if (raw < 60) return 60;
+  if (raw < 70) return 65;
+  if (raw < 78) return 75;
+  return 80;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -81,79 +108,77 @@ async function thumbFromFile(file: File): Promise<string> {
   }
 }
 
-function seenBars(report: ChartVisionReport): CandleBar[] {
+function seenBars(report: ChartVisionReport, anchor: number): CandleBar[] {
+  const levels = report.bars.map((bar) => 1 - bar.close);
+  const mid = levels.reduce((sum, value) => sum + value, 0) / levels.length;
+  const span = Math.max(0.015, Math.max(...levels) - Math.min(...levels));
+  const band = anchor >= 1000 ? anchor * 0.0035 : anchor >= 50 ? anchor * 0.0014 : anchor * 0.0011;
   const now = Math.floor(Date.now() / 1000);
   return report.bars.map((bar, index) => {
-    const open = (1 - bar.open) * 10000;
-    const close = (1 - bar.close) * 10000;
-    const high = (1 - Math.min(bar.high, bar.low)) * 10000;
-    const low = (1 - Math.max(bar.high, bar.low)) * 10000;
+    const priceOf = (y: number) => anchor + ((1 - y) - mid) / span * band;
+    const last = index === report.bars.length - 1;
+    const move = priceOf(bar.close) - priceOf(bar.open);
+    const open = last ? anchor - move : priceOf(bar.open);
+    const close = last ? anchor : priceOf(bar.close);
+    const high = priceOf(Math.min(bar.high, bar.low));
+    const low = priceOf(Math.max(bar.high, bar.low));
     return {
       time: now - (report.bars.length - 1 - index) * 60,
       open,
+      close,
       high: Math.max(high, open, close),
       low: Math.min(low, open, close),
-      close,
       ticks: 1,
     };
   });
 }
 
-function StrengthRing({ value, sell }: { value: number; sell: boolean }) {
-  const radius = 34;
-  const circ = 2 * Math.PI * radius;
-  const dash = (value / 100) * circ;
-  const color = sell ? '#fb7185' : '#00E58A';
-  return (
-    <svg viewBox="0 0 88 88" className="mx-auto h-24 w-24">
-      <circle cx="44" cy="44" r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
-      <motion.circle
-        cx="44"
-        cy="44"
-        r={radius}
-        fill="none"
-        stroke={color}
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeDasharray={`${dash} ${circ - dash}`}
-        transform="rotate(-90 44 44)"
-        initial={{ strokeDashoffset: circ }}
-        animate={{ strokeDashoffset: 0 }}
-        transition={{ duration: 1.1, ease: 'easeOut' }}
-      />
-      <text x="44" y="48" textAnchor="middle" fill={color} fontSize="16">{value}</text>
-    </svg>
-  );
-}
-
-function ChartOverlay({ report }: { report: ChartVisionReport }) {
-  const line = report.overlay.points.map((point) => `${point.x * 100},${point.y * 100}`).join(' ');
+function PhotoMark({ report }: { report: ChartVisionReport }) {
+  const points = report.overlay.points;
+  const last = points[points.length - 1];
+  if (!last || report.direction == null) return null;
+  const line = points.map((point) => `${point.x * 100},${point.y * 100}`).join(' ');
+  const x = last.x * 100;
+  const y = Math.min(88, Math.max(12, last.y * 100));
   const up = report.direction === 'BUY';
-  const x = report.overlay.arrowX * 100;
+  const tip = up ? y - 8 : y + 8;
+  const color = up ? '#00E58A' : '#fb7185';
   return (
     <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full" preserveAspectRatio="none">
-      <line x1="0" x2="100" y1={report.overlay.upper * 100} y2={report.overlay.upper * 100} stroke="#00E58A" strokeOpacity="0.55" strokeDasharray="2 2" />
-      <line x1="0" x2="100" y1={report.overlay.lower * 100} y2={report.overlay.lower * 100} stroke="#fb7185" strokeOpacity="0.55" strokeDasharray="2 2" />
-      {report.overlay.points.length > 1 && <polyline points={line} fill="none" stroke="#d1fae5" strokeWidth="1.1" />}
-      {up && <path d={`M${x} 70 V22 M${x - 7} 34 L${x} 22 L${x + 7} 34`} fill="none" stroke="#00E58A" strokeWidth="1.8" />}
-      {!up && report.direction === 'SELL' && <path d={`M${x} 26 V74 M${x - 7} 62 L${x} 74 L${x + 7} 62`} fill="none" stroke="#fb7185" strokeWidth="1.8" />}
+      {points.length > 1 && <polyline points={line} fill="none" stroke={color} strokeOpacity="0.85" strokeWidth="0.7" />}
+      <path d={`M${x} ${y} L${x} ${tip} M${x - 2.2} ${tip + (up ? 2.4 : -2.4)} L${x} ${tip} L${x + 2.2} ${tip + (up ? 2.4 : -2.4)}`} fill="none" stroke={color} strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
-function FactorBlock({ title, items }: { title: string; items: ChartFactor[] }) {
-  if (items.length === 0) return null;
+function TimerRing({ seconds, total, sell }: { seconds: number; total: number; sell: boolean }) {
+  const radius = 46;
+  const circ = 2 * Math.PI * radius;
+  const left = total > 0 ? Math.max(0, Math.min(1, seconds / total)) : 0;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const label = `${minutes}:${String(rest).padStart(2, '0')}`;
+  const color = sell ? '#fb7185' : '#00E58A';
   return (
-    <div className="rounded-[24px] border border-white/10 bg-[#06140F]/90 p-4">
-      <p className="text-sm font-semibold text-[#F5F7F6]">{title}</p>
-      <div className="mt-3 space-y-3">
-        {items.map((factor) => (
-          <div key={factor.title}>
-            <p className={`text-[11px] uppercase tracking-[0.14em] ${impactClass(factor.impact)}`}>{factor.title}</p>
-            <p className="mt-1 text-sm text-[#F5F7F6]">{factor.result}</p>
-            <p className="mt-1 text-[12px] leading-relaxed text-[#84958F]">{factor.detail}</p>
-          </div>
-        ))}
+    <div className="relative mx-auto h-36 w-36">
+      <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+        <circle cx="60" cy="60" r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
+        <motion.circle
+          cx="60"
+          cy="60"
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          animate={{ strokeDashoffset: circ * (1 - left) }}
+          transition={{ duration: 0.35 }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <p className="font-display text-3xl text-[#F5F7F6]">{label}</p>
+        <p className="text-[9px] tracking-[0.28em] text-[#84958F]">ТАЙМЕР</p>
       </div>
     </div>
   );
@@ -171,12 +196,18 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
   const [error, setError] = useState('');
   const [asset, setAsset] = useState(FEATURED[0] ?? 'EUR/USD OTC');
   const [timeframe, setTimeframe] = useState('5m');
-  const [depth, setDepth] = useState<Depth>('full');
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState(0);
+  const [scanTitle, setScanTitle] = useState('Аналіз фото');
   const [report, setReport] = useState<ChartVisionReport | null>(null);
   const [analyzedAt, setAnalyzedAt] = useState<string | null>(null);
   const [history, setHistory] = useState<SavedChartAnalysis[]>(() => readChartHistory());
+  const [phase, setPhase] = useState<Phase>('live');
+  const [cover, setCover] = useState(0);
+  const [endsAt, setEndsAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [entry, setEntry] = useState<number | null>(null);
+  const quotes = useAppStore((state) => state.assets);
 
   const pairs = useMemo(() => {
     const otc = assets.filter((item) => item.isOTC).map((item) => item.symbol);
@@ -185,8 +216,40 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
   }, [assets]);
   const filtered = pairs.filter((symbol) => symbol.toLowerCase().includes(query.trim().toLowerCase()));
   const tfLabel = TIMEFRAMES.find((item) => item.id === timeframe)?.label ?? timeframe;
-  const expiry = report?.status === 'signal' ? recommendExpiration(timeframe, depth, report.volatility === 'elevated') : null;
-  const chartBars = report?.status === 'signal' ? seenBars(report) : [];
+  const strength = report?.status === 'signal' ? dealStrength(report) : null;
+  const totalSeconds = Math.max(1, Math.round(dealDuration(timeframe) / 1000));
+  const secondsLeft = phase === 'live' ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
+  const chartBars = report?.status === 'signal' && entry != null ? seenBars(report, entry) : [];
+
+  useEffect(() => {
+    if (screen !== 'result' || phase !== 'live') return;
+    const id = window.setInterval(() => {
+      const next = Date.now();
+      setNow(next);
+      if (next >= endsAt) setPhase('choice');
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [screen, phase, endsAt]);
+
+  const priceFor = (quote: number | null): number => {
+    if (quote != null && plausiblePrice(asset, quote)) return quote;
+    const row = [...quotes, ...assets].find((item) => item.symbol.toUpperCase() === asset.toUpperCase());
+    const club = row?.price ?? row?.lastKnownPrice ?? null;
+    if (club != null && club > 0 && plausiblePrice(asset, club)) return club;
+    return FALLBACK_PRICE[asset] ?? (club != null && club > 0 ? club : 1);
+  };
+
+  const openDeal = (next: ChartVisionReport, at: string, nextCover: number) => {
+    const price = priceFor(next.quote);
+    setReport(next);
+    setAnalyzedAt(at);
+    setEntry(price);
+    setCover(nextCover);
+    setEndsAt(Date.now() + dealDuration(timeframe));
+    setNow(Date.now());
+    setPhase('live');
+    setScreen('result');
+  };
 
   const clearPhoto = () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -194,6 +257,8 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
     setPreview(null);
     setError('');
     setReport(null);
+    setCover(0);
+    setPhase('live');
   };
 
   const onFile = (next: File | null) => {
@@ -212,51 +277,99 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
     setFile(next);
     setPreview(URL.createObjectURL(next));
     setReport(null);
+    setCover(0);
+    setPhase('live');
     setScreen('invite');
+  };
+
+  const runScan = async (title: string, waitMs: number) => {
+    setScanTitle(title);
+    setScreen('scan');
+    setProgress(6);
+    setStage(0);
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      const visual = Math.min(92, Math.round(((Date.now() - started) / waitMs) * 92));
+      setProgress(visual);
+      setStage(Math.min(STAGES.length - 1, Math.floor((visual / 92) * (STAGES.length - 1))));
+    }, 120);
+    try {
+      if (!preview) throw new Error('photo');
+      const image = await loadImage(preview);
+      const [next] = await Promise.all([
+        analyzeImageElement(image, image.naturalWidth, image.naturalHeight, 28),
+        new Promise((resolve) => window.setTimeout(resolve, waitMs)),
+      ]);
+      setProgress(100);
+      return next;
+    } finally {
+      window.clearInterval(timer);
+    }
   };
 
   const run = async () => {
     if (!file || !preview || busy.current) return;
     busy.current = true;
-    setScreen('scan');
-    setProgress(4);
-    setStage(0);
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      const visual = Math.min(92, Math.round(((Date.now() - started) / MIN_MS) * 92));
-      setProgress(visual);
-      setStage(Math.min(STAGES.length - 1, Math.floor((visual / 92) * (STAGES.length - 1))));
-    }, 120);
     try {
-      const image = await loadImage(preview);
-      const focus = depth === 'short' ? 8 : depth === 'mid' ? 14 : 48;
-      const [next] = await Promise.all([
-        analyzeImageElement(image, image.naturalWidth, image.naturalHeight, focus),
-        new Promise((resolve) => window.setTimeout(resolve, MIN_MS)),
-      ]);
+      const next = await runScan('Аналіз фото', MIN_MS);
       const at = new Date().toISOString();
-      const nextExpiry = next.status === 'signal' ? recommendExpiration(timeframe, depth, next.volatility === 'elevated') : null;
-      setReport(next);
-      setAnalyzedAt(at);
-      setProgress(100);
-      setStage(STAGES.length - 1);
-      const thumb = await thumbFromFile(file);
-      setHistory(saveChartAnalysis({
-        asset,
-        timeframe: tfLabel,
-        direction: next.direction,
-        strength: next.strength,
-        expiration: nextExpiry?.label ?? '',
-        summary: next.summary,
-        at,
-        thumb,
-      }));
-      setScreen('result');
+      if (next.status === 'signal' && next.direction) {
+        setHistory(saveChartAnalysis({
+          asset,
+          timeframe: tfLabel,
+          direction: next.direction,
+          strength: dealStrength(next),
+          expiration: tfLabel,
+          summary: next.direction === 'BUY' ? 'Вгору' : 'Вниз',
+          at,
+          thumb: await thumbFromFile(file),
+        }));
+      }
+      openDeal(next, at, 0);
     } catch {
       setError('Це фото не відкрилось. Надішли інший знімок графіка.');
       setScreen('invite');
     } finally {
-      window.clearInterval(timer);
+      busy.current = false;
+    }
+  };
+
+  const mark = (kind: 'win' | 'loss') => {
+    if (!report?.direction || entry == null) return;
+    if (kind === 'win') {
+      recordClubTrade({
+        symbol: asset,
+        direction: report.direction === 'BUY' ? 'CALL' : 'PUT',
+        entryPrice: entry,
+        timeframe,
+        result: 'win',
+        multiplier: cover === 0 ? 1 : cover === 1 ? 2 : cover === 2 ? 4 : 8,
+      });
+      setPhase('won');
+      return;
+    }
+    setPhase('loss');
+  };
+
+  const startCover = async () => {
+    if (!preview || !report?.direction || entry == null || busy.current || cover >= 3) return;
+    busy.current = true;
+    const nextCover = cover + 1;
+    try {
+      recordClubTrade({
+        symbol: asset,
+        direction: report.direction === 'BUY' ? 'CALL' : 'PUT',
+        entryPrice: entry,
+        timeframe,
+        result: 'cover',
+        multiplier: nextCover === 1 ? 2 : nextCover === 2 ? 4 : 8,
+      });
+      const next = await runScan(COVER_LABEL[cover] ?? 'Перекриття', COVER_MS);
+      const fresh = next.status === 'signal' && next.direction ? next : report;
+      openDeal(fresh, new Date().toISOString(), nextCover);
+    } catch {
+      openDeal(report, new Date().toISOString(), nextCover);
+    } finally {
       busy.current = false;
     }
   };
@@ -269,6 +382,8 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
     if (screen === 'invite') onBack();
     else setScreen('invite');
   };
+
+  const sell = report?.direction === 'SELL';
 
   return (
     <div className="space-y-4">
@@ -297,7 +412,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
                       {item.strength != null ? ` · ${item.strength}%` : ''}
                     </p>
                   </div>
-                  <p className="mt-1 text-[11px] text-[#84958F]">{item.timeframe}{item.expiration ? ` · експірація ${item.expiration}` : ''} · {pragueStamp(item.at)}</p>
+                  <p className="mt-1 text-[11px] text-[#84958F]">{item.timeframe} · {pragueStamp(item.at)}</p>
                 </div>
               </div>
             ))}
@@ -308,7 +423,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
           <motion.div key="invite" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
             <div>
               <h2 className="font-serif text-[1.7rem] leading-tight text-[#F5F7F6]">Надішли фото графіка</h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#84958F]">Я перегляну знімок, розберу свічки і поставлю угоду: вгору або вниз. Далі покажу графік, який зчитав.</p>
+              <p className="mt-2 text-sm leading-relaxed text-[#84958F]">Після кнопки «Зробити аналіз» поставлю угоду: вгору або вниз, з таймером і силою.</p>
             </div>
 
             {!preview ? (
@@ -348,7 +463,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Таймфрейм на фото</p>
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Експірація</p>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {TIMEFRAMES.map((item) => (
                   <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`rounded-2xl py-3 text-xs font-semibold ${timeframe === item.id ? 'bg-[#00E58A]/20 text-[#00E58A] ring-1 ring-[#00E58A]/50' : 'bg-[#06140F] text-[#84958F]'}`}>
@@ -358,112 +473,110 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
               </div>
             </div>
 
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Глибина розбору</p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {DEPTHS.map((item) => (
-                  <button key={item.id} type="button" onClick={() => setDepth(item.id)} className={`rounded-2xl px-2 py-3 text-center ${depth === item.id ? 'bg-[#00E58A]/15 ring-1 ring-[#00E58A]/45' : 'bg-[#06140F]'}`}>
-                    <span className="block text-xs font-semibold text-[#F5F7F6]">{item.label}</span>
-                    <span className="mt-1 block text-[10px] text-[#84958F]">{item.hint}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <button type="button" disabled={!file} onClick={() => void run()} className="w-full rounded-[22px] bg-[#00E58A] py-4 text-sm font-semibold tracking-[0.12em] text-[#04140e] shadow-[0_10px_30px_rgba(0,229,138,0.25)] disabled:bg-[#12352a] disabled:text-[#84958F] disabled:shadow-none">
-              РОЗІБРАТИ ФОТО
+              ЗРОБИТИ АНАЛІЗ
             </button>
           </motion.div>
         )}
 
         {screen === 'scan' && preview && (
           <motion.div key="scan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="overflow-hidden rounded-[32px] border border-[#00E58A]/30 bg-[#06140F]">
-            <div className="relative h-80">
+            <div className="relative h-72">
               <img src={preview} alt="" className="h-full w-full object-cover opacity-60" />
-              <motion.div
-                className="absolute inset-x-0 h-28 bg-gradient-to-b from-transparent via-[#00E58A]/45 to-transparent"
-                animate={{ top: ['-15%', '92%'] }}
-                transition={{ duration: 1.7, repeat: Infinity, ease: 'easeInOut' }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#020806] via-transparent to-[#020806]/50" />
-              {[0, 1, 2].map((ring) => (
-                <motion.span key={ring} className="absolute left-1/2 top-16 h-28 w-28 -translate-x-1/2 rounded-full border border-[#00E58A]/40" animate={{ scale: [0.7, 1.25], opacity: [0.7, 0] }} transition={{ duration: 2.2, repeat: Infinity, delay: ring * 0.45 }} />
-              ))}
+              <motion.div className="absolute inset-x-0 h-24 bg-gradient-to-b from-transparent via-[#00E58A]/40 to-transparent" animate={{ top: ['-12%', '88%'] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }} />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#020806] via-transparent to-[#020806]/40" />
             </div>
-            <div className="-mt-16 relative px-5 pb-8 text-center">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#00E58A]">Аналіз фото</p>
+            <div className="-mt-14 relative px-5 pb-8 text-center">
+              <p className="text-[11px] uppercase tracking-[0.22em] text-[#00E58A]">{scanTitle}</p>
               <p className="mt-2 font-serif text-2xl text-[#F5F7F6]">{STAGES[stage]}</p>
               <p className="mt-3 font-display text-5xl text-[#00E58A]">{progress}%</p>
               <div className="mx-auto mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-white/10">
                 <motion.div className="h-full bg-[#00E58A]" animate={{ width: `${progress}%` }} />
               </div>
-              <p className="mt-4 text-[12px] text-[#84958F]">{asset} · {tfLabel}</p>
             </div>
           </motion.div>
         )}
 
         {screen === 'result' && report && analyzedAt && preview && (
-          <motion.div key="result" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
-            {report.status === 'insufficient' || report.direction == null ? (
-              <div className="rounded-[28px] border border-amber-200/30 bg-[#06140F] p-6 text-center">
+          <motion.div key="result" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
+            {report.status !== 'signal' || report.direction == null || entry == null ? (
+              <div className="rounded-[24px] border border-amber-200/30 bg-[#06140F] p-5 text-center">
                 <p className="font-serif text-2xl text-amber-100">Потрібне чіткіше фото</p>
                 <p className="mt-2 text-sm leading-relaxed text-[#d7ebe3]">{report.summary}</p>
+                <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Інше фото</button>
               </div>
             ) : (
-              <motion.div
-                initial={{ scale: 0.92, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 180, damping: 16 }}
-                className={`rounded-[32px] border p-6 text-center ${report.direction === 'SELL' ? 'border-rose-400/50 bg-rose-500/10 shadow-[0_0_48px_rgba(251,113,133,0.22)]' : 'border-[#00E58A]/50 bg-[#00E58A]/10 shadow-[0_0_48px_rgba(0,229,138,0.22)]'}`}
-              >
-                <p className="text-[11px] uppercase tracking-[0.28em] text-[#84958F]">Угода</p>
-                <motion.p initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.15 }} className={`mt-2 text-6xl ${report.direction === 'SELL' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
-                  {report.direction === 'SELL' ? '↓' : '↑'}
-                </motion.p>
-                <p className="mt-1 font-serif text-5xl text-[#F5F7F6]">{report.direction === 'SELL' ? 'ВНИЗ' : 'ВГОРУ'}</p>
-                <p className={`mt-1 text-xs tracking-[0.22em] ${report.direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>{report.direction}</p>
-                <p className="mt-3 text-sm leading-relaxed text-[#d7ebe3]">{report.summary}</p>
-                {report.strength != null && (
-                  <div className="mt-4">
-                    <StrengthRing value={report.strength} sell={report.direction === 'SELL'} />
-                    <p className={`text-sm ${report.direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>Сила угоди — {report.strength}%</p>
+              <>
+                <div className={`rounded-[24px] border px-4 py-3 ${sell ? 'border-rose-300/35 bg-rose-500/10' : 'border-[#00E58A]/35 bg-[#00E58A]/10'}`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-[0.2em] text-[#84958F]">{cover > 0 ? `Перекриття ${cover}` : 'Угода'}</p>
+                      <p className={`mt-1 font-serif text-3xl leading-none ${sell ? 'text-rose-100' : 'text-[#F5F7F6]'}`}>
+                        <span className="mr-2">{sell ? '↓' : '↑'}</span>
+                        {sell ? 'Вниз' : 'Вгору'}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-display text-xl text-[#F5F7F6]">{formatEntry(entry)}</p>
+                      <p className={`mt-1 text-sm ${sell ? 'text-rose-200' : 'text-[#00E58A]'}`}>Сила {strength}%</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-[11px] text-[#84958F]">{asset} · {tfLabel}</p>
+                </div>
+
+                {phase === 'live' && <TimerRing seconds={secondsLeft} total={totalSeconds} sell={sell} />}
+
+                {phase === 'choice' && (
+                  <div className="space-y-2 text-center">
+                    <p className="text-[11px] uppercase tracking-[0.22em] text-[#84958F]">Час вийшов</p>
+                    {cover < 3 && (
+                      <button type="button" onClick={() => void startCover()} className="w-full rounded-[22px] border border-[#00E58A]/40 bg-[#00E58A]/10 py-3.5 text-sm font-semibold tracking-[0.12em] text-[#F5F7F6]">
+                        {COVER_LABEL[cover]}
+                      </button>
+                    )}
+                    <button type="button" onClick={() => mark('win')} className="w-full rounded-[22px] bg-[#00E58A] py-3.5 text-sm font-semibold tracking-[0.12em] text-[#04140e]">
+                      Угода зійшла
+                    </button>
+                    {cover >= 3 && (
+                      <button type="button" onClick={() => mark('loss')} className="w-full rounded-[22px] border border-rose-300/40 py-3.5 text-sm tracking-[0.08em] text-rose-100">
+                        Зафіксувати мінус
+                      </button>
+                    )}
                   </div>
                 )}
-                {report.weak && <p className="mt-2 text-[12px] text-amber-200">Перевага невелика, але напрям є.</p>}
-              </motion.div>
+
+                {phase === 'won' && (
+                  <div className="rounded-[24px] border border-[#00E58A]/30 bg-[#06140F] px-4 py-6 text-center">
+                    <p className="font-serif text-3xl text-[#F5F7F6]">Угода зійшла</p>
+                    <p className="mt-2 text-sm text-[#84958F]">{asset} · {formatEntry(entry)}</p>
+                    <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-4 w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
+                  </div>
+                )}
+
+                {phase === 'loss' && (
+                  <div className="rounded-[24px] border border-rose-300/30 bg-[#06140F] px-4 py-6 text-center">
+                    <p className="font-serif text-3xl text-rose-100">Мінус зафіксовано</p>
+                    <p className="mt-2 text-sm text-[#84958F]">Три перекриття не зайшли.</p>
+                    <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-4 w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
+                  </div>
+                )}
+
+                {(phase === 'live' || phase === 'choice') && (
+                  <>
+                    <button type="button" onClick={() => setZoom(true)} className="relative block w-full overflow-hidden rounded-[24px] border border-white/10 bg-black">
+                      <img src={preview} alt="Фото з позначкою" className="max-h-56 w-full object-contain" />
+                      <PhotoMark report={report} />
+                    </button>
+                    {chartBars.length >= 6 && (
+                      <div className="overflow-hidden rounded-[24px] border border-[#00E58A]/20 bg-[#06140F]">
+                        <p className="px-3 pt-3 text-[10px] uppercase tracking-[0.16em] text-[#84958F]">Графік зі знімка · {formatEntry(entry)}</p>
+                        <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-48" />
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
             )}
-
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div className="rounded-2xl bg-[#06140F] px-3 py-3"><p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Пара</p><p className="mt-1 text-[#F5F7F6]">{asset}</p></div>
-              <div className="rounded-2xl bg-[#06140F] px-3 py-3"><p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Таймфрейм</p><p className="mt-1 text-[#F5F7F6]">{tfLabel}</p></div>
-              <div className="rounded-2xl bg-[#06140F] px-3 py-3"><p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Експірація</p><p className="mt-1 text-[#F5F7F6]">{expiry?.label ?? '—'}</p></div>
-              <div className="rounded-2xl bg-[#06140F] px-3 py-3"><p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Час</p><p className="mt-1 text-[#F5F7F6]">{pragueStamp(analyzedAt)}</p></div>
-            </div>
-            {expiry && <p className="text-[12px] leading-relaxed text-[#84958F]">{expiry.reason}</p>}
-
-            <div>
-              <p className="mb-2 text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Твоє фото</p>
-              <button type="button" onClick={() => setZoom(true)} className="relative block w-full overflow-hidden rounded-[24px] border border-white/10 bg-black">
-                <img src={preview} alt="Фото з позначками" className="max-h-72 w-full object-contain" />
-                {report.status === 'signal' && <ChartOverlay report={report} />}
-              </button>
-            </div>
-
-            {chartBars.length >= 6 && (
-              <div>
-                <p className="mb-2 text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Графік зі знімка</p>
-                <div className="overflow-hidden rounded-[24px] border border-[#00E58A]/25 bg-[#06140F]">
-                  <CandleChart bars={chartBars} resetKey={analyzedAt} />
-                </div>
-              </div>
-            )}
-
-            <FactorBlock title="Структура" items={report.factors.filter((factor) => factor.group === 'structure')} />
-            <FactorBlock title="Свічки" items={report.factors.filter((factor) => factor.group === 'candle')} />
-            <FactorBlock title="Що не зчитано з фото" items={report.factors.filter((factor) => factor.group === 'indicator')} />
-            <FactorBlock title="Чому саме цей напрям" items={report.factors.filter((factor) => factor.group === 'summary')} />
-
-            <button type="button" onClick={() => setScreen('invite')} className="w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -483,7 +596,6 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
                   {symbol === asset && <span>✓</span>}
                 </button>
               ))}
-              {filtered.length === 0 && <p className="px-3 py-6 text-center text-sm text-[#84958F]">Такої пари немає.</p>}
             </div>
           </div>
         </div>

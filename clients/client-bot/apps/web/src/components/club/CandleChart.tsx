@@ -9,7 +9,7 @@ function digits(price: number): number {
   return 5;
 }
 
-export function CandleChart({ bars, resetKey }: { bars: CandleBar[]; resetKey: string }) {
+export function CandleChart({ bars, resetKey, className = 'h-80' }: { bars: CandleBar[]; resetKey: string; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -107,5 +107,5 @@ export function CandleChart({ bars, resetKey }: { bars: CandleBar[]; resetKey: s
     if (last) series.update(last);
   }, [bars]);
 
-  return <div ref={host} className="h-80 w-full" />;
+  return <div ref={host} className={`${className} w-full`} />;
 }
