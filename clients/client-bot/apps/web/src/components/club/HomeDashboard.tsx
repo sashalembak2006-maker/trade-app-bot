@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import type { Asset } from '../../types';
 import { ukrainianVocative } from '../../utils/vocative';
 
-export type ClubTab = 'home' | 'market' | 'signals' | 'ai' | 'screen' | 'learn' | 'community' | 'profile';
+export type ClubTab = 'home' | 'market' | 'signals' | 'ai' | 'stats' | 'learn' | 'community' | 'profile';
 
 function TraderScene() {
   return (
@@ -50,12 +50,10 @@ function MenuIcon({ kind }: { kind: ClubTab }) {
       </svg>
     );
   }
-  if (kind === 'screen') {
+  if (kind === 'stats') {
     return (
       <svg viewBox="0 0 24 24" className={common} fill="none" stroke="currentColor" strokeWidth="1.7">
-        <circle cx="12" cy="12" r="7" />
-        <circle cx="12" cy="12" r="2" />
-        <path d="M12 2v3M12 19v3M2 12h3M19 12h3" strokeLinecap="round" />
+        <path d="M5 19V10M12 19V5M19 19v-7" strokeLinecap="round" />
       </svg>
     );
   }
@@ -80,7 +78,7 @@ const QUICK: { id: ClubTab; title: string; text: string; glow?: boolean }[] = [
   { id: 'market', title: 'Ринок', text: 'Котирування та активи' },
   { id: 'signals', title: 'Сигнали', text: 'Торгові можливості' },
   { id: 'ai', title: 'AI Сигнали', text: 'Аналіз ринку з AI', glow: true },
-  { id: 'screen', title: 'AI Screen', text: 'Пошук сетапів на ринку', glow: true },
+  { id: 'stats', title: 'Статистика', text: 'Зайшло і перекриття' },
   { id: 'learn', title: 'Навчання', text: 'Уроки та стратегії' },
   { id: 'community', title: 'Спільнота', text: 'Чат команди' },
 ];
@@ -105,6 +103,9 @@ export function HomeDashboard({
   onOpen,
   noticesOpen,
   onToggleNotices,
+  wins,
+  covers,
+  total,
 }: {
   firstName: string | null;
   assets: Asset[];
@@ -114,6 +115,9 @@ export function HomeDashboard({
   onOpen: (tab: ClubTab) => void;
   noticesOpen: boolean;
   onToggleNotices: () => void;
+  wins: number;
+  covers: number;
+  total: number;
 }) {
   const name = firstName ? ukrainianVocative(firstName) : '';
   const quotes = [
@@ -203,11 +207,21 @@ export function HomeDashboard({
         </div>
       </button>
 
-      <button type="button" onClick={() => onOpen('screen')} className="flex w-full items-center justify-between rounded-[24px] border border-white/10 bg-[#06140F] p-4 text-left">
-        <div>
-          <p className="text-sm font-semibold text-[#F5F7F6]">AI SCREEN</p>
-          <p className="mt-1 text-[11px] text-[#84958F]">Пошук ситуацій серед пар, які вже є в стрічці</p>
-          <span className="mt-3 inline-flex rounded-full border border-[#00E58A]/40 px-3 py-1.5 text-[11px] text-[#00E58A]">Відкрити скринер →</span>
+      <button type="button" onClick={() => onOpen('stats')} className="w-full rounded-[24px] border border-white/10 bg-[#06140F] p-4 text-left">
+        <p className="text-sm font-semibold text-[#F5F7F6]">Статистика</p>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-2xl bg-black/30 py-3">
+            <p className="text-lg text-[#F5F7F6]">{wins}</p>
+            <p className="text-[10px] text-[#84958F]">зайшло</p>
+          </div>
+          <div className="rounded-2xl bg-black/30 py-3">
+            <p className="text-lg text-[#F5F7F6]">{covers}</p>
+            <p className="text-[10px] text-[#84958F]">перекриття</p>
+          </div>
+          <div className="rounded-2xl bg-black/30 py-3">
+            <p className="text-lg text-[#F5F7F6]">{total}</p>
+            <p className="text-[10px] text-[#84958F]">усього</p>
+          </div>
         </div>
       </button>
 

@@ -58,6 +58,46 @@ export function AiSignalsPage() {
   );
 }
 
+export function StatsPage({ journal }: { journal: ClubTrade[] }) {
+  const stats = clubJournalStats(journal);
+  return (
+    <div className="space-y-3">
+      <h2 className="font-serif text-2xl text-[#F5F7F6]">Статистика</h2>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-2xl bg-[#06140F] p-3">
+          <p className="text-xl text-[#F5F7F6]">{stats.wins}</p>
+          <p className="text-[10px] text-[#84958F]">зайшло</p>
+        </div>
+        <div className="rounded-2xl bg-[#06140F] p-3">
+          <p className="text-xl text-[#F5F7F6]">{stats.covers}</p>
+          <p className="text-[10px] text-[#84958F]">перекриття</p>
+        </div>
+        <div className="rounded-2xl bg-[#06140F] p-3">
+          <p className="text-xl text-[#F5F7F6]">{journal.length}</p>
+          <p className="text-[10px] text-[#84958F]">усього</p>
+        </div>
+      </div>
+      {journal.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">
+          Позначених угод ще немає.
+        </div>
+      ) : (
+        journal.map((item) => (
+          <div key={item.id} className="rounded-2xl border border-white/10 bg-[#06140F] px-4 py-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-[#F5F7F6]">{item.symbol}</p>
+              <p className="text-[11px] text-[#00E58A]">{item.result === 'win' ? 'Зайшла' : 'Перекриття'}</p>
+            </div>
+            <p className="mt-1 text-[11px] text-[#84958F]">
+              {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe}
+            </p>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 export function AiScreenPage({ assets }: { assets: Asset[] }) {
   const [running, setRunning] = useState(false);
   const [ranAt, setRanAt] = useState<number | null>(null);

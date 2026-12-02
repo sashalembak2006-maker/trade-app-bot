@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { readClubJournal, subscribeClubJournal, type ClubTrade } from '../services/club-journal';
+import { clubJournalStats, readClubJournal, subscribeClubJournal, type ClubTrade } from '../services/club-journal';
 import { motion } from 'framer-motion';
 import type { AccessStatus } from '../services/api';
 import { AccessGate } from './AccessGate';
@@ -11,7 +11,7 @@ import { ActivesSection } from '../components/sections/ActivesSection';
 import { SignalModal } from '../components/signal/SignalModal';
 import { VipModal } from '../components/vip/VipModal';
 import { HomeDashboard, type ClubTab } from '../components/club/HomeDashboard';
-import { AiScreenPage, AiSignalsPage, CommunityPage, LearnPage, ProfilePage, SignalsPage } from '../components/club/ClubPages';
+import { AiSignalsPage, CommunityPage, LearnPage, ProfilePage, SignalsPage, StatsPage } from '../components/club/ClubPages';
 import { useAppStore } from '../store/useAppStore';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { api } from '../services/api';
@@ -43,11 +43,10 @@ function NavIcon({ id }: { id: AppTab }) {
       </svg>
     );
   }
-  if (id === 'screen') {
+  if (id === 'stats') {
     return (
       <svg {...common}>
-        <circle cx="12" cy="12" r="7" />
-        <circle cx="12" cy="12" r="2.2" />
+        <path d="M5 19V10M12 19V5M19 19v-7" strokeLinecap="round" />
       </svg>
     );
   }
@@ -170,7 +169,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
     { id: 'home', label: 'Головна' },
     { id: 'market', label: 'Ринок' },
     { id: 'signals', label: 'Сигнали' },
-    { id: 'screen', label: 'Screen' },
+    { id: 'stats', label: 'Статистика' },
     { id: 'learn', label: 'Навчання' },
     { id: 'profile', label: 'Профіль' },
   ];
@@ -200,6 +199,9 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
               onOpen={setTab}
               noticesOpen={noticesOpen}
               onToggleNotices={() => setNoticesOpen((open) => !open)}
+              wins={clubJournalStats(journal).wins}
+              covers={clubJournalStats(journal).covers}
+              total={journal.length}
             />
           )}
           {tab === 'market' && (
@@ -210,7 +212,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
           )}
           {tab === 'signals' && <SignalsPage journal={journal} onMarket={() => setTab('market')} />}
           {tab === 'ai' && <AiSignalsPage />}
-          {tab === 'screen' && <AiScreenPage assets={assets} />}
+          {tab === 'stats' && <StatsPage journal={journal} />}
           {tab === 'learn' && <LearnPage />}
           {tab === 'community' && <CommunityPage />}
           {tab === 'profile' && (
