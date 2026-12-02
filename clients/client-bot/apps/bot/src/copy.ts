@@ -20,6 +20,7 @@ export type BotCopy = {
   registerBtn: string;
   registeredBtn: string;
   activation: string;
+  depositStep: (minDeposit: string) => string;
   checkIdBtn: string;
   questionBtn: string;
   giveawayBtn: string;
@@ -53,15 +54,15 @@ const uk: BotCopy = {
   banned: '⛔ *Доступ заблоковано*\n\nЗверніться до адміністратора.',
   unavailable: '⚠️ Сервіс тимчасово недоступний. Спробуйте /start через 30 сек.',
   subscribe:
-    '📢 *Підпишіться на канал*\n\n' +
-    'Щоб продовжити, потрібна підписка на канал клубу.\n' +
-    'Якщо канал попросить заявку, її буде прийнято автоматично.\n\n' +
-    'Після підписки натисніть «Перевірити підписку».',
-  subscribeBtn: '📢 Підписатися на канал',
-  checkBtn: '🔄 Перевірити підписку',
-  notSubscribed: '❌ Підписку не знайдено. Підпишіться на канал і спробуйте знову.',
-  subscribed: '✅ Підписку підтверджено',
-  joinAccepted: '✅ Заявку прийнято.\n\nНатисни «Перевірити підписку», щоб відкрити крок 1.',
+    '◆  *Канал клубу*\n\n' +
+    'Перед реєстрацією потрібне членство в каналі «Команда Даміра».\n' +
+    'Заявку на вступ бот приймає сам.\n\n' +
+    'Коли заявку прийнято, натисніть «Перевірити підписку».',
+  subscribeBtn: 'Підписатися на канал',
+  checkBtn: 'Перевірити підписку',
+  notSubscribed: 'Підписку ще не видно. Відкрийте канал, дочекайтесь вступу і перевірте знову.',
+  subscribed: 'Підписку підтверджено',
+  joinAccepted: 'Заявку прийнято.\n\nНатисніть «Перевірити підписку», щоб відкрити крок 1.',
   registration:
     'Крок 1 · Реєстрація\n\n' +
     'Відео вище показує, як створити акаунт на Pocket Option.\n\n' +
@@ -73,27 +74,35 @@ const uk: BotCopy = {
   registerBtn: 'Зареєструватися',
   registeredBtn: '✅ Я зареєструвався',
   activation:
-    'Алгоритмічний термінал для OTC-торгівлі\n\n' +
-    'Що всередині:\n' +
-    '▫️ 140+ індикаторів і патернів ціни\n' +
-    '▫️ Live-аналіз ринку 24/7\n' +
-    '▫️ Точні сигнали CALL / PUT\n' +
-    '▫️ Контроль ризику та статистика\n\n' +
-    'Активація — 3 кроки:\n' +
-    '1️⃣ Зареєструйте НОВИЙ акаунт на Pocket Option\n' +
-    '2️⃣ Перегляньте відео нижче — 60 секунд\n' +
-    '3️⃣ Надішліть сюди свій Pocket Option ID\n\n' +
-    '⚠️ Якщо акаунт уже є — створіть новий. Без цього бот не підключиться.\n\n' +
-    '✅ Після перевірки ID — доступ до депозиту та сигналів.',
+    'Алгоритмічний термінал для OTC\n\n' +
+    'Усередині клубу\n' +
+    '·  140+ індикаторів і патернів ціни\n' +
+    '·  аналіз ринку цілодобово\n' +
+    '·  сигнали CALL / PUT\n' +
+    '·  контроль ризику і статистика\n\n' +
+    'Крок 1  ·  Реєстрація\n\n' +
+    '1.  Відкрийте новий акаунт Pocket Option за кнопкою нижче.\n' +
+    '2.  Перегляньте відео в цьому повідомленні.\n' +
+    '3.  Надішліть сюди ID нового акаунта.\n\n' +
+    'Старий акаунт не підійде. Потрібен новий, створений саме з цього посилання.\n' +
+    'Поки ID не підтверджено, цей крок лишається відкритим. Далі буде депозит.',
+  depositStep: (min) =>
+    '◆  Крок 2  ·  Депозит\n\n' +
+    'ID прийнято. Акаунт прив’язано до вашого Telegram.\n\n' +
+    `Поповніть Pocket Option. Мінімум $${min}.\n` +
+    'Коли платіж буде підтверджено, відкриється термінал клубу.\n\n' +
+    'Кнопка нижче веде на депозит.',
   checkIdBtn: 'Перевірити ID',
   questionBtn: '💬 Поставити запитання',
   giveawayBtn: '🎁 УЧАСТВУВАТИ В РОЗІГРАШІ',
-  sendId: 'Надішли свій Pocket Option ID одним повідомленням. Лише цифри.',
-  idOk: (id) => `✅ ID підтверджено: \`${id}\`\n\nДалі відкриті депозит і сигнали.`,
+  sendId: 'Надішліть Pocket Option ID одним повідомленням. Лише цифри, без пробілів.',
+  idOk: (id) => `ID ${id} підтверджено.`,
   idMissing:
-    '❌ Цей ID не знайдено в постбеку.\n\nЗареєструйся за кнопкою «Зареєструватися» і зачекай хвилину. Перевіряється лише новий акаунт з цього посилання.',
-  idBad: 'Надішли лише цифри Pocket Option ID.',
-  idTaken: '❌ Цей Pocket Option ID уже прив’язаний до іншого Telegram.',
+    'Цей ID не збігся з реєстрацією.\n\n' +
+    'Надішліть ID того акаунта, який щойно створили за кнопкою «Зареєструватися».\n' +
+    'Крок 1 лишається відкритим, доки ID не буде підтверджено.',
+  idBad: 'ID складається лише з цифр. Надішліть його одним повідомленням.',
+  idTaken: 'Цей Pocket Option ID уже прив’язаний до іншого Telegram. Надішліть ID свого нового акаунта.',
   giveawayJoined: (total) => `🎁 Ти в розіграші.\nУчасників: ${total}`,
   giveawayAlready: (total) => `🎁 Ти вже береш участь.\nУчасників: ${total}`,
   closed: '🔒 Доступ закритий. Зверніться до адміністратора або очікуйте запрошення.',
@@ -106,7 +115,7 @@ const uk: BotCopy = {
     '5. Підтвердіть депозит і дочекайтесь адміна\n\n' +
     '⚠️ Сигнали є аналітичним прогнозом і не є фінансовою порадою.',
   registerLink: '📝 Реєстрація',
-  depositLink: '💳 Поповнити депозит',
+  depositLink: 'Поповнити депозит',
   languageTitle: '🌐 *Мова*\n\nОберіть мову. Далі реєстрація і всі кроки будуть цією мовою.',
   languageSaved: 'Мову збережено',
   getSignal: '🤖 Отримати сигнал 🤖',
@@ -129,15 +138,15 @@ const ru: BotCopy = {
   banned: '⛔ *Доступ заблокирован*\n\nНапишите администратору.',
   unavailable: '⚠️ Сервис временно недоступен. Напишите /start через 30 сек.',
   subscribe:
-    '📢 *Подпишитесь на канал*\n\n' +
-    'Чтобы продолжить, нужна подписка на канал клуба.\n' +
-    'Если канал попросит заявку, её примут автоматически.\n\n' +
-    'После подписки нажмите «Проверить подписку».',
-  subscribeBtn: '📢 Подписаться на канал',
-  checkBtn: '🔄 Проверить подписку',
-  notSubscribed: '❌ Подписка не найдена. Подпишитесь на канал и попробуйте снова.',
-  subscribed: '✅ Подписка подтверждена',
-  joinAccepted: '✅ Заявку приняли.\n\nНажми «Проверить подписку», чтобы открыть шаг 1.',
+    '◆  *Канал клуба*\n\n' +
+    'Перед регистрацией нужно членство в канале «Команда Дамира».\n' +
+    'Заявку на вступление бот принимает сам.\n\n' +
+    'Когда заявку приняли, нажмите «Проверить подписку».',
+  subscribeBtn: 'Подписаться на канал',
+  checkBtn: 'Проверить подписку',
+  notSubscribed: 'Подписка ещё не видна. Откройте канал, дождитесь вступления и проверьте снова.',
+  subscribed: 'Подписка подтверждена',
+  joinAccepted: 'Заявку приняли.\n\nНажмите «Проверить подписку», чтобы открыть шаг 1.',
   registration:
     'Шаг 1 · Регистрация\n\n' +
     'Видео выше показывает, как создать аккаунт на Pocket Option.\n\n' +
@@ -149,27 +158,35 @@ const ru: BotCopy = {
   registerBtn: 'Зарегистрироваться',
   registeredBtn: '✅ Я зарегистрировался',
   activation:
-    'Алгоритмический терминал для OTC-торговли\n\n' +
-    'Что внутри:\n' +
-    '▫️ 140+ индикаторов и паттернов цены\n' +
-    '▫️ Live-анализ рынка 24/7\n' +
-    '▫️ Точные сигналы CALL / PUT\n' +
-    '▫️ Контроль риска и статистика\n\n' +
-    'Активация — 3 шага:\n' +
-    '1️⃣ Зарегистрируйте НОВЫЙ аккаунт на Pocket Option\n' +
-    '2️⃣ Посмотрите видео ниже — 60 секунд\n' +
-    '3️⃣ Пришлите сюда свой Pocket Option ID\n\n' +
-    '⚠️ Если аккаунт уже есть — создайте новый. Без этого бот не подключится.\n\n' +
-    '✅ После проверки ID — доступ к депозиту и сигналам.',
+    'Алгоритмический терминал для OTC\n\n' +
+    'Внутри клуба\n' +
+    '·  140+ индикаторов и паттернов цены\n' +
+    '·  анализ рынка круглосуточно\n' +
+    '·  сигналы CALL / PUT\n' +
+    '·  контроль риска и статистика\n\n' +
+    'Шаг 1  ·  Регистрация\n\n' +
+    '1.  Откройте новый аккаунт Pocket Option по кнопке ниже.\n' +
+    '2.  Посмотрите видео в этом сообщении.\n' +
+    '3.  Пришлите сюда ID нового аккаунта.\n\n' +
+    'Старый аккаунт не подойдёт. Нужен новый, созданный именно по этой ссылке.\n' +
+    'Пока ID не подтверждён, этот шаг остаётся открытым. Дальше будет депозит.',
+  depositStep: (min) =>
+    '◆  Шаг 2  ·  Депозит\n\n' +
+    'ID принят. Аккаунт привязан к вашему Telegram.\n\n' +
+    `Пополните Pocket Option. Минимум $${min}.\n` +
+    'Когда платёж подтвердят, откроется терминал клуба.\n\n' +
+    'Кнопка ниже ведёт на депозит.',
   checkIdBtn: 'Проверить ID',
   questionBtn: '💬 Задать вопрос',
   giveawayBtn: '🎁 УЧАСТВОВАТЬ В РОЗЫГРЫШЕ',
-  sendId: 'Пришли свой Pocket Option ID одним сообщением. Только цифры.',
-  idOk: (id) => `✅ ID подтверждён: \`${id}\`\n\nДальше открыты депозит и сигналы.`,
+  sendId: 'Пришлите Pocket Option ID одним сообщением. Только цифры, без пробелов.',
+  idOk: (id) => `ID ${id} подтверждён.`,
   idMissing:
-    '❌ Этот ID не найден в постбеке.\n\nЗарегистрируйся по кнопке «Зарегистрироваться» и подожди минуту. Проверяется только новый аккаунт по этой ссылке.',
-  idBad: 'Пришли только цифры Pocket Option ID.',
-  idTaken: '❌ Этот Pocket Option ID уже привязан к другому Telegram.',
+    'Этот ID не совпал с регистрацией.\n\n' +
+    'Пришлите ID того аккаунта, который только что создали по кнопке «Зарегистрироваться».\n' +
+    'Шаг 1 остаётся открытым, пока ID не подтверждён.',
+  idBad: 'ID состоит только из цифр. Пришлите его одним сообщением.',
+  idTaken: 'Этот Pocket Option ID уже привязан к другому Telegram. Пришлите ID своего нового аккаунта.',
   giveawayJoined: (total) => `🎁 Ты в розыгрыше.\nУчастников: ${total}`,
   giveawayAlready: (total) => `🎁 Ты уже участвуешь.\nУчастников: ${total}`,
   closed: '🔒 Доступ закрыт. Напишите администратору или дождитесь приглашения.',
@@ -182,7 +199,7 @@ const ru: BotCopy = {
     '5. Подтвердите депозит и дождитесь админа\n\n' +
     '⚠️ Сигналы — аналитический прогноз, а не финансовый совет.',
   registerLink: '📝 Регистрация',
-  depositLink: '💳 Пополнить депозит',
+  depositLink: 'Пополнить депозит',
   languageTitle: '🌐 *Язык*\n\nВыберите язык. Дальше регистрация и все шаги будут на нём.',
   languageSaved: 'Язык сохранён',
   getSignal: '🤖 Получить сигнал 🤖',
@@ -202,15 +219,15 @@ const en: BotCopy = {
   banned: '⛔ *Access is blocked*\n\nContact the administrator.',
   unavailable: '⚠️ The service is temporarily unavailable. Send /start again in 30 seconds.',
   subscribe:
-    '📢 *Subscribe to the channel*\n\n' +
-    'To continue, subscribe to the club channel.\n' +
-    'If the channel asks for a request, it is accepted automatically.\n\n' +
-    'After you subscribe, tap “Check subscription”.',
-  subscribeBtn: '📢 Subscribe to the channel',
-  checkBtn: '🔄 Check subscription',
-  notSubscribed: '❌ Subscription not found. Subscribe to the channel and try again.',
-  subscribed: '✅ Subscription confirmed',
-  joinAccepted: '✅ Your request was accepted.\n\nTap “Check subscription” to open step 1.',
+    '◆  *Club channel*\n\n' +
+    'Registration starts after you join Damir’s channel.\n' +
+    'The bot accepts the join request itself.\n\n' +
+    'When you are in, tap “Check subscription”.',
+  subscribeBtn: 'Join the channel',
+  checkBtn: 'Check subscription',
+  notSubscribed: 'The subscription is not visible yet. Open the channel, wait to be accepted, then check again.',
+  subscribed: 'Subscription confirmed',
+  joinAccepted: 'Your request was accepted.\n\nTap “Check subscription” to open step 1.',
   registration:
     'Step 1 · Registration\n\n' +
     'The video above shows how to create a Pocket Option account.\n\n' +
@@ -222,27 +239,35 @@ const en: BotCopy = {
   registerBtn: 'Register',
   registeredBtn: '✅ I have registered',
   activation:
-    'An algorithmic terminal for OTC trading\n\n' +
-    'Inside:\n' +
-    '▫️ 140+ indicators and price patterns\n' +
-    '▫️ Live market analysis 24/7\n' +
-    '▫️ Precise CALL / PUT signals\n' +
-    '▫️ Risk control and statistics\n\n' +
-    'Activation — 3 steps:\n' +
-    '1️⃣ Register a NEW Pocket Option account\n' +
-    '2️⃣ Watch the video below — 60 seconds\n' +
-    '3️⃣ Send your Pocket Option ID here\n\n' +
-    '⚠️ If you already have an account, create a new one. Otherwise the bot cannot connect.\n\n' +
-    '✅ After the ID check you get the deposit and the signals.',
+    'An algorithmic terminal for OTC\n\n' +
+    'Inside the club\n' +
+    '·  140+ indicators and price patterns\n' +
+    '·  market analysis around the clock\n' +
+    '·  CALL / PUT signals\n' +
+    '·  risk control and statistics\n\n' +
+    'Step 1  ·  Registration\n\n' +
+    '1.  Open a new Pocket Option account with the button below.\n' +
+    '2.  Watch the video in this message.\n' +
+    '3.  Send the ID of that new account here.\n\n' +
+    'An older account will not do. It has to be a new one, opened from this link.\n' +
+    'This step stays open until the ID is confirmed. The deposit comes next.',
+  depositStep: (min) =>
+    '◆  Step 2  ·  Deposit\n\n' +
+    'The ID is confirmed. The account is linked to your Telegram.\n\n' +
+    `Fund Pocket Option. Minimum $${min}.\n` +
+    'When the payment is confirmed, the club terminal opens.\n\n' +
+    'The button below opens the deposit.',
   checkIdBtn: 'Check ID',
   questionBtn: '💬 Ask a question',
   giveawayBtn: '🎁 JOIN THE GIVEAWAY',
-  sendId: 'Send your Pocket Option ID in one message. Digits only.',
-  idOk: (id) => `✅ ID confirmed: \`${id}\`\n\nThe deposit and the signals are now open.`,
+  sendId: 'Send your Pocket Option ID in one message. Digits only, no spaces.',
+  idOk: (id) => `ID ${id} is confirmed.`,
   idMissing:
-    '❌ This ID is not in the postback yet.\n\nRegister with the “Register” button and wait a minute. Only a new account from that link can be checked.',
-  idBad: 'Send only the digits of your Pocket Option ID.',
-  idTaken: '❌ This Pocket Option ID is already linked to another Telegram.',
+    'This ID does not match the registration.\n\n' +
+    'Send the ID of the account you just opened with the “Register” button.\n' +
+    'Step 1 stays open until the ID is confirmed.',
+  idBad: 'An ID is digits only. Send it in one message.',
+  idTaken: 'This Pocket Option ID is already linked to another Telegram. Send the ID of your new account.',
   giveawayJoined: (total) => `🎁 You are in the giveaway.\nEntries: ${total}`,
   giveawayAlready: (total) => `🎁 You are already in.\nEntries: ${total}`,
   closed: '🔒 Access is closed. Contact the administrator or wait for an invite.',
@@ -255,7 +280,7 @@ const en: BotCopy = {
     '5. Confirm the deposit and wait for an admin\n\n' +
     '⚠️ Signals are an analytical view, not financial advice.',
   registerLink: '📝 Registration',
-  depositLink: '💳 Make a deposit',
+  depositLink: 'Make a deposit',
   languageTitle: '🌐 *Language*\n\nChoose a language. Registration and every next step stay in that language.',
   languageSaved: 'Language saved',
   getSignal: '🤖 Get a signal 🤖',
@@ -275,15 +300,15 @@ const hi: BotCopy = {
   banned: '⛔ *पहुँच बंद है*\n\nप्रशासक से संपर्क करें।',
   unavailable: '⚠️ सेवा अभी उपलब्ध नहीं है। 30 सेकंड बाद /start लिखें।',
   subscribe:
-    '📢 *चैनल को सब्सक्राइब करें*\n\n' +
-    'आगे बढ़ने के लिए क्लब चैनल की सदस्यता ज़रूरी है।\n' +
-    'अगर चैनल अनुरोध माँगे, तो उसे अपने आप स्वीकार कर लिया जाएगा।\n\n' +
-    'सब्सक्राइब करने के बाद «सदस्यता जाँचें» दबाएँ।',
-  subscribeBtn: '📢 चैनल सब्सक्राइब करें',
-  checkBtn: '🔄 सदस्यता जाँचें',
-  notSubscribed: '❌ सदस्यता नहीं मिली। चैनल सब्सक्राइब करके फिर कोशिश करें।',
-  subscribed: '✅ सदस्यता पुष्टि हो गई',
-  joinAccepted: '✅ आपका अनुरोध स्वीकार हो गया।\n\nचरण 1 खोलने के लिए «सदस्यता जाँचें» दबाएँ।',
+    '◆  *क्लब चैनल*\n\n' +
+    'पंजीकरण से पहले दामिर के चैनल की सदस्यता चाहिए।\n' +
+    'शामिल होने का अनुरोध बॉट खुद स्वीकार करता है।\n\n' +
+    'जब आप अंदर हों, «सदस्यता जाँचें» दबाएँ।',
+  subscribeBtn: 'चैनल से जुड़ें',
+  checkBtn: 'सदस्यता जाँचें',
+  notSubscribed: 'सदस्यता अभी नहीं दिख रही। चैनल खोलें, स्वीकृति का इंतज़ार करें, फिर जाँचें।',
+  subscribed: 'सदस्यता पुष्टि हो गई',
+  joinAccepted: 'आपका अनुरोध स्वीकार हो गया।\n\nचरण 1 खोलने के लिए «सदस्यता जाँचें» दबाएँ।',
   registration:
     'चरण 1 · पंजीकरण\n\n' +
     'ऊपर का वीडियो Pocket Option खाता बनाना दिखाता है।\n\n' +
@@ -295,27 +320,35 @@ const hi: BotCopy = {
   registerBtn: 'पंजीकरण करें',
   registeredBtn: '✅ मैंने पंजीकरण कर लिया',
   activation:
-    'OTC ट्रेडिंग के लिए एल्गोरिदमिक टर्मिनल\n\n' +
-    'अंदर क्या है:\n' +
-    '▫️ 140+ इंडिकेटर और कीमत के पैटर्न\n' +
-    '▫️ बाज़ार का लाइव विश्लेषण 24/7\n' +
-    '▫️ सटीक CALL / PUT सिग्नल\n' +
-    '▫️ जोखिम नियंत्रण और आँकड़े\n\n' +
-    'सक्रियण — 3 चरण:\n' +
-    '1️⃣ Pocket Option पर नया खाता बनाएँ\n' +
-    '2️⃣ नीचे का वीडियो देखें — 60 सेकंड\n' +
-    '3️⃣ अपना Pocket Option ID यहाँ भेजें\n\n' +
-    '⚠️ अगर खाता पहले से है, तो नया बनाएँ। इसके बिना बॉट नहीं जुड़ेगा।\n\n' +
-    '✅ ID जाँच के बाद जमा और सिग्नल खुलेंगे।',
+    'OTC के लिए एल्गोरिदमिक टर्मिनल\n\n' +
+    'क्लब के अंदर\n' +
+    '·  140+ इंडिकेटर और कीमत के पैटर्न\n' +
+    '·  चौबीसों घंटे बाज़ार का विश्लेषण\n' +
+    '·  CALL / PUT सिग्नल\n' +
+    '·  जोखिम नियंत्रण और आँकड़े\n\n' +
+    'चरण 1  ·  पंजीकरण\n\n' +
+    '1.  नीचे की बटन से Pocket Option का नया खाता खोलें।\n' +
+    '2.  इसी संदेश का वीडियो देखें।\n' +
+    '3.  उस नए खाते का ID यहाँ भेजें।\n\n' +
+    'पुराना खाता काम नहीं करेगा। खाता इसी लिंक से नया बना हो।\n' +
+    'ID पुष्टि होने तक यह चरण खुला रहता है। इसके बाद जमा है।',
+  depositStep: (min) =>
+    '◆  चरण 2  ·  जमा\n\n' +
+    'ID पुष्टि हो गया। खाता आपके Telegram से जुड़ गया।\n\n' +
+    `Pocket Option में जमा करें। न्यूनतम $${min}।\n` +
+    'भुगतान की पुष्टि के बाद क्लब का टर्मिनल खुलेगा।\n\n' +
+    'नीचे की बटन जमा पर ले जाती है।',
   checkIdBtn: 'ID जाँचें',
   questionBtn: '💬 प्रश्न पूछें',
   giveawayBtn: '🎁 ड्रॉ में शामिल हों',
-  sendId: 'अपना Pocket Option ID एक संदेश में भेजें। केवल अंक।',
-  idOk: (id) => `✅ ID पुष्टि हो गया: \`${id}\`\n\nअब जमा और सिग्नल खुले हैं।`,
+  sendId: 'Pocket Option ID एक संदेश में भेजें। केवल अंक, बिना स्पेस।',
+  idOk: (id) => `ID ${id} पुष्टि हो गया।`,
   idMissing:
-    '❌ यह ID पोस्टबैक में नहीं मिला।\n\n«पंजीकरण करें» से नया खाता बनाएँ और एक मिनट रुकें। जाँच उसी लिंक के नए खाते की होती है।',
-  idBad: 'केवल Pocket Option ID के अंक भेजें।',
-  idTaken: '❌ यह Pocket Option ID किसी और Telegram से जुड़ा है।',
+    'यह ID पंजीकरण से नहीं मिला।\n\n' +
+    'उसी खाते का ID भेजें जो अभी «पंजीकरण करें» से बना है।\n' +
+    'ID पुष्टि होने तक चरण 1 खुला रहता है।',
+  idBad: 'ID केवल अंकों का होता है। उसे एक संदेश में भेजें।',
+  idTaken: 'यह Pocket Option ID किसी और Telegram से जुड़ा है। अपने नए खाते का ID भेजें।',
   giveawayJoined: (total) => `🎁 आप ड्रॉ में हैं।\nप्रतिभागी: ${total}`,
   giveawayAlready: (total) => `🎁 आप पहले से शामिल हैं।\nप्रतिभागी: ${total}`,
   closed: '🔒 पहुँच बंद है। प्रशासक से लिखें या निमंत्रण की प्रतीक्षा करें।',
@@ -328,7 +361,7 @@ const hi: BotCopy = {
     '5. जमा की पुष्टि करें और प्रशासक का इंतज़ार करें\n\n' +
     '⚠️ सिग्नल एक विश्लेषण है, वित्तीय सलाह नहीं।',
   registerLink: '📝 पंजीकरण',
-  depositLink: '💳 जमा करें',
+  depositLink: 'जमा करें',
   languageTitle: '🌐 *भाषा*\n\nभाषा चुनें। पंजीकरण और आगे के सभी चरण उसी भाषा में रहेंगे।',
   languageSaved: 'भाषा सहेज ली गई',
   getSignal: '🤖 सिग्नल लें 🤖',
@@ -358,8 +391,15 @@ export const LANGUAGE_BUTTONS: { id: Lang; label: string }[] = [
 ];
 
 export const WELCOME_PICK =
-  'Клуб Даміра\n\n' +
-  'Оберіть мову. Реєстрація і всі наступні кроки будуть цією мовою.\n\n' +
-  'Выберите язык. Регистрация и все следующие шаги будут на нём.\n\n' +
-  'Choose a language. Registration and every next step stay in that language.\n\n' +
-  'भाषा चुनें। पंजीकरण और आगे के सभी चरण उसी भाषा में रहेंगे।';
+  '◆  КЛУБ ДАМІРА\n\n' +
+  'Оберіть мову. Нею пройде весь шлях:\n' +
+  'канал, реєстрація, депозит і термінал.\n\n' +
+  '◆  КЛУБ ДАМИРА\n\n' +
+  'Выберите язык. На нём пройдёт весь путь:\n' +
+  'канал, регистрация, депозит и терминал.\n\n' +
+  '◆  DAMIR CLUB\n\n' +
+  'Choose a language. The whole path stays in it:\n' +
+  'the channel, registration, deposit and terminal.\n\n' +
+  '◆  दामिर क्लब\n\n' +
+  'भाषा चुनें। पूरा रास्ता उसी में रहेगा:\n' +
+  'चैनल, पंजीकरण, जमा और टर्मिनल।';

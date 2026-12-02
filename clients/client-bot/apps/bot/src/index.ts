@@ -145,6 +145,11 @@ function needsRegistration(user: SyncedUser): boolean {
   return !['registered', 'pending_deposit', 'deposited', 'vip'].includes(user.status);
 }
 
+function needsDeposit(user: SyncedUser): boolean {
+  if (!user.platformAccountId) return false;
+  return !['pending_deposit', 'deposited', 'vip'].includes(user.status);
+}
+
 function channelMatches(chatId: number, username?: string): boolean {
   if (!requiredChannelId) return true;
   if (String(chatId) === requiredChannelId) return true;
@@ -198,6 +203,13 @@ async function sendRegistrationStep(ctx: Context, lang: Lang) {
   await ctx.reply(caption, { reply_markup }).catch(() => undefined);
 }
 
+async function sendDepositStep(ctx: Context, lang: Lang) {
+  const text = copy(lang);
+  const min = process.env.MIN_DEPOSIT_AMOUNT ?? '10';
+  const reply_markup = new InlineKeyboard().url(text.depositLink, depositUrl);
+  await ctx.reply(text.depositStep(min), { reply_markup });
+}
+
 async function sendLanguageMenu(ctx: Context) {
   const reply_markup = languageKeyboard();
   try {
@@ -240,6 +252,10 @@ async function continueInLanguage(ctx: Context, user: SyncedUser | null, isBotAd
   await grantInvite(Number(user.telegramId));
   if (needsRegistration(user)) {
     await sendRegistrationStep(ctx, lang);
+    return;
+  }
+  if (needsDeposit(user)) {
+    await sendDepositStep(ctx, lang);
     return;
   }
   const limited = isBotAdmin || hasLimitedAccess(user) || autoInviteOnSubscribe;
@@ -389,17 +405,20 @@ bot.on('message:text', async (ctx, next) => {
   try {
     await verifyPlatformId(String(from.id), raw);
     waitingForId.delete(from.id);
-    await ctx.reply(text.idOk(raw), { parse_mode: 'Markdown' });
-    const fresh = await syncUser(from.id, from).catch(() => user);
-    await continueInLanguage(ctx, fresh, isAdmin(String(from.id), adminIds), lang);
+    await sendDepositStep(ctx, lang);
   } catch (e) {
     const msg = e instanceof Error ? e.message : '';
+    waitingForId.add(from.id);
     if (msg.includes('POSTBACK_MISS')) {
       await ctx.reply(text.idMissing);
       return;
     }
     if (msg.includes('ID_TAKEN')) {
       await ctx.reply(text.idTaken);
+      return;
+    }
+    if (msg.includes('BAD_ID')) {
+      await ctx.reply(text.idBad);
       return;
     }
     logBot('warn', 'ID check failed', msg);
