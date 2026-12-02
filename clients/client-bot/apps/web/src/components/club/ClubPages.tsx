@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Asset } from '../../types';
 import type { AccessStatus, UserProfile } from '../../services/api';
 import type { TelegramUser } from '../../services/telegram';
-import { clubJournalStats, type ClubTrade } from '../../services/club-journal';
+import { clubJournalStats, journalForPeriod, type ClubTrade, type JournalPeriod } from '../../services/club-journal';
 import { LearningSection } from '../sections/LearningSection';
 import { IndicatorsSection } from '../sections/IndicatorsSection';
 import { NewsSection } from '../sections/NewsSection';
@@ -31,7 +31,7 @@ export function SignalsPage({ journal, onMarket }: { journal: ClubTrade[]; onMar
           <div key={item.id} className="rounded-2xl border border-white/10 bg-[#06140F] px-4 py-3">
             <div className="flex items-center justify-between">
               <p className="text-sm text-[#F5F7F6]">{item.symbol}</p>
-              <p className="text-[11px] text-[#00E58A]">{item.result === 'win' ? 'Зайшла' : 'Перекриття'}</p>
+              <p className={`text-[11px] ${item.result === 'loss' ? 'text-rose-300' : 'text-[#00E58A]'}`}>{item.result === 'win' ? 'Плюс' : item.result === 'loss' ? 'Мінус' : 'Перекриття'}</p>
             </div>
             <p className="mt-1 text-[11px] text-[#84958F]">
               {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe} · {item.entryPrice}
@@ -43,42 +43,69 @@ export function SignalsPage({ journal, onMarket }: { journal: ClubTrade[]; onMar
   );
 }
 
-export function StatsPage({ journal }: { journal: ClubTrade[] }) {
-  const stats = clubJournalStats(journal);
+function JournalBoard({ journal }: { journal: ClubTrade[] }) {
+  const [period, setPeriod] = useState<JournalPeriod>('today');
+  const rows = journalForPeriod(journal, period);
+  const stats = clubJournalStats(rows);
+  const periods: { id: JournalPeriod; label: string }[] = [
+    { id: 'today', label: 'Сьогодні' },
+    { id: 'yesterday', label: 'Вчора' },
+    { id: 'all', label: 'Загалом' },
+  ];
   return (
     <div className="space-y-3">
-      <h2 className="font-serif text-2xl text-[#F5F7F6]">Статистика</h2>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-2xl bg-[#06140F] p-3">
-          <p className="text-xl text-[#F5F7F6]">{stats.wins}</p>
-          <p className="text-[10px] text-[#84958F]">зайшло</p>
-        </div>
-        <div className="rounded-2xl bg-[#06140F] p-3">
-          <p className="text-xl text-[#F5F7F6]">{stats.covers}</p>
-          <p className="text-[10px] text-[#84958F]">перекриття</p>
-        </div>
-        <div className="rounded-2xl bg-[#06140F] p-3">
-          <p className="text-xl text-[#F5F7F6]">{journal.length}</p>
-          <p className="text-[10px] text-[#84958F]">усього</p>
-        </div>
+      <div className="grid grid-cols-3 gap-2">
+        {periods.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setPeriod(item.id)}
+            className={`border py-2 text-[11px] tracking-[0.12em] ${period === item.id ? 'border-[#00E58A] text-[#00E58A]' : 'border-white/15 text-[#84958F]'}`}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
-      {journal.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">
-          Позначених угод ще немає.
+      <div className="grid grid-cols-4 border border-white/15">
+        {[
+          [String(stats.closed), 'Угод'],
+          [String(stats.wins), 'Плюсів'],
+          [String(stats.losses), 'Мінусів'],
+          [`${stats.hitRate}%`, 'Вінрейт'],
+        ].map(([value, label]) => (
+          <div key={label} className="px-1 py-3 text-center">
+            <p className="font-sharp text-xl text-[#F5F7F6]">{value}</p>
+            <p className="text-[9px] tracking-[0.12em] text-[#84958F]">{label}</p>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] tracking-[0.14em] text-[#84958F]">Перекриттів: {stats.covers}</p>
+      {rows.length === 0 ? (
+        <div className="border border-dashed border-white/15 px-4 py-8 text-center text-sm text-[#84958F]">
+          За цей період позначених угод немає.
         </div>
-      ) : (
-        journal.map((item) => (
-          <div key={item.id} className="rounded-2xl border border-white/10 bg-[#06140F] px-4 py-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-[#F5F7F6]">{item.symbol}</p>
-              <p className="text-[11px] text-[#00E58A]">{item.result === 'win' ? 'Зайшла' : 'Перекриття'}</p>
-            </div>
-            <p className="mt-1 text-[11px] text-[#84958F]">
-              {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe}
+      ) : rows.map((item) => (
+        <div key={item.id} className="border border-white/10 bg-[#06140F] px-4 py-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-[#F5F7F6]">{item.symbol}</p>
+            <p className={`text-[11px] ${item.result === 'loss' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
+              {item.result === 'win' ? 'Плюс' : item.result === 'loss' ? 'Мінус' : 'Перекриття'}
             </p>
           </div>
-        ))
-      )}
+          <p className="mt-1 text-[11px] text-[#84958F]">
+            {item.direction === 'CALL' ? 'Вгору' : 'Вниз'} · {item.timeframe}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StatsPage({ journal }: { journal: ClubTrade[] }) {
+  return (
+    <div className="space-y-3">
+      <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">СТАТИСТИКА</h2>
+      <JournalBoard journal={journal} />
     </div>
   );
 }
@@ -200,10 +227,9 @@ export function ProfilePage({
   onLanguage: () => void;
   languageLabel: string;
 }) {
-  const stats = clubJournalStats(journal);
   return (
     <div className="space-y-3">
-      <h2 className="font-serif text-2xl text-[#F5F7F6]">Профіль</h2>
+      <h2 className="font-sharp text-3xl tracking-[0.08em] text-[#F5F7F6]">ПРОФІЛЬ</h2>
       <div className="rounded-[28px] border border-white/10 bg-[#06140F] p-5">
         <div className="flex items-center gap-3">
           {liveUser?.photoUrl ? (
@@ -220,21 +246,8 @@ export function ProfilePage({
           </div>
         </div>
         <p className="mt-4 text-[11px] text-[#84958F]">Статус доступу: {access?.status ?? profile?.status ?? '—'}</p>
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-2xl bg-black/30 p-3">
-            <p className="text-lg text-[#F5F7F6]">{stats.wins}</p>
-            <p className="text-[9px] uppercase tracking-wider text-[#84958F]">зайшло</p>
-          </div>
-          <div className="rounded-2xl bg-black/30 p-3">
-            <p className="text-lg text-[#F5F7F6]">{stats.covers}</p>
-            <p className="text-[9px] uppercase tracking-wider text-[#84958F]">перекриття</p>
-          </div>
-          <div className="rounded-2xl bg-black/30 p-3">
-            <p className="text-lg text-[#F5F7F6]">{journal.length}</p>
-            <p className="text-[9px] uppercase tracking-wider text-[#84958F]">позначки</p>
-          </div>
-        </div>
       </div>
+      <JournalBoard journal={journal} />
       <button type="button" onClick={onLanguage} className="w-full rounded-2xl border border-white/10 px-4 py-3 text-left text-sm text-[#F5F7F6]">
         Мова: {languageLabel}
       </button>

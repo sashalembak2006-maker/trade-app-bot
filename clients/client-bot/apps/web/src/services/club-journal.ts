@@ -1,4 +1,4 @@
-export type ClubTradeResult = 'win' | 'cover';
+export type ClubTradeResult = 'win' | 'cover' | 'loss';
 
 export interface ClubTrade {
   id: string;
@@ -35,7 +35,7 @@ export function recordClubTrade(trade: Omit<ClubTrade, 'id' | 'at'> & { at?: str
     id: `tr_${Date.now()}`,
     at: trade.at ?? new Date().toISOString(),
   };
-  const next = [entry, ...read()].slice(0, 40);
+  const next = [entry, ...read()].slice(0, 200);
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
@@ -45,16 +45,38 @@ export function recordClubTrade(trade: Omit<ClubTrade, 'id' | 'at'> & { at?: str
   return entry;
 }
 
+function pragueDay(iso: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Prague',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(iso));
+}
+
+export type JournalPeriod = 'today' | 'yesterday' | 'all';
+
 export function clubJournalStats(items: ClubTrade[]) {
   const wins = items.filter((item) => item.result === 'win').length;
   const covers = items.filter((item) => item.result === 'cover').length;
-  const marked = wins + covers;
+  const losses = items.filter((item) => item.result === 'loss').length;
+  const closed = wins + losses;
   return {
     total: items.length,
     wins,
     covers,
-    hitRate: marked === 0 ? 0 : Math.round((wins / marked) * 100),
+    losses,
+    closed,
+    hitRate: closed === 0 ? 0 : Math.round((wins / closed) * 100),
   };
+}
+
+export function journalForPeriod(items: ClubTrade[], period: JournalPeriod): ClubTrade[] {
+  if (period === 'all') return items;
+  const today = pragueDay(new Date().toISOString());
+  const yesterday = pragueDay(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+  const key = period === 'today' ? today : yesterday;
+  return items.filter((item) => pragueDay(item.at) === key);
 }
 
 export function subscribeClubJournal(onChange: () => void): () => void {

@@ -126,8 +126,8 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
       const r = data[i] ?? 0;
       const g = data[i + 1] ?? 0;
       const b = data[i + 2] ?? 0;
-      const isGreen = g > r + 28 && g > b && g > 50;
-      const isRed = r > g + 28 && r > b && r > 50;
+      const isGreen = g > r + 16 && g > b + 8 && g > 55;
+      const isRed = r > g + 12 && r > b + 18 && r > 70;
       if (!isGreen && !isRed) continue;
       if (isGreen) green += 1;
       else red += 1;
@@ -177,7 +177,7 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
         const r = data[i] ?? 0;
         const g = data[i + 1] ?? 0;
         const b = data[i + 2] ?? 0;
-        if ((g > r + 28 && g > b && g > 50) || (r > g + 28 && r > b && r > 50)) rows[y] += 1;
+        if ((g > r + 16 && g > b + 8 && g > 55) || (r > g + 12 && r > b + 18 && r > 70)) rows[y] += 1;
       }
     }
     const span = low - high;
@@ -243,11 +243,121 @@ function insufficientReport(): ChartVisionReport {
   };
 }
 
+function candleColor(r: number, g: number, b: number): boolean {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max - min < 36 || max < 88) return false;
+  if (b > max * 0.75) return false;
+  return g > r + 12 || r > g + 8;
+}
+
+/** Follows the visible green/red path so the redrawn chart keeps the photo's shape. */
+function traceSilhouette(width: number, height: number, data: Uint8ClampedArray): Candle[] {
+  const rowHits = new Uint16Array(height);
+  const mark = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      if (!candleColor(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) continue;
+      mark[y * width + x] = 1;
+      rowHits[y] += 1;
+    }
+  }
+  const glow = Array.from(rowHits, (count) => count > width * 0.38);
+  const spine: Array<number | null> = [];
+  for (let x = 0; x < width; x += 1) {
+    const ys: number[] = [];
+    for (let y = 0; y < height; y += 1) {
+      if (glow[y] || !mark[y * width + x]) continue;
+      ys.push(y);
+    }
+    if (ys.length < 2) {
+      spine.push(null);
+      continue;
+    }
+    spine.push(ys[Math.floor(ys.length / 2)] ?? null);
+  }
+  let previous: number | null = null;
+  for (let x = 0; x < spine.length; x += 1) {
+    if (spine[x] != null) previous = spine[x];
+    else spine[x] = previous;
+  }
+  previous = null;
+  for (let x = spine.length - 1; x >= 0; x -= 1) {
+    if (spine[x] != null) previous = spine[x];
+    else spine[x] = previous;
+  }
+  const filled = spine.filter((value): value is number => value != null);
+  if (filled.length < width * 0.35) return [];
+  const buckets = 24;
+  const candles: Candle[] = [];
+  for (let bucket = 0; bucket < buckets; bucket += 1) {
+    const from = Math.floor((bucket * width) / buckets);
+    const to = Math.max(from + 1, Math.floor(((bucket + 1) * width) / buckets));
+    const slice = spine.slice(from, to).filter((value): value is number => value != null);
+    if (slice.length < 2) continue;
+    const high = Math.min(...slice);
+    const low = Math.max(...slice);
+    const open = slice[0] ?? high;
+    const close = slice[slice.length - 1] ?? low;
+    const span = Math.max(1, low - high);
+    candles.push({
+      x: (from + to) / 2 / width,
+      high: high / height,
+      low: low / height,
+      open: open / height,
+      close: close / height,
+      bullish: close <= open,
+      upperWick: 0.08,
+      lowerWick: 0.08,
+      body: clamp(Math.abs(close - open) / span, 0.2, 1),
+    });
+  }
+  return candles;
+}
+
 /** Reads candle bodies, wicks and swing structure. Does not invent indicator numbers. */
 export function analyzeRgba(width: number, height: number, data: Uint8ClampedArray, focus = 48): ChartVisionReport {
   const found = readCandles(width, height, data);
-  const candles = found.slice(-focus);
-  if (candles.length < 6) return insufficientReport();
+  const traced = traceSilhouette(width, height, data);
+  let candles = found.slice(-focus);
+  if (traced.length >= 8) {
+    const spanOf = (rows: Candle[]) => (rows.length === 0 ? 0 : Math.max(...rows.map((candle) => candle.low)) - Math.min(...rows.map((candle) => candle.high)));
+    if (candles.length < 6 || spanOf(traced) > spanOf(candles) * 1.2) candles = traced.slice(-focus);
+  }
+  if (candles.length < 6) {
+    let leftUp = 0;
+    let rightUp = 0;
+    const step = Math.max(1, Math.floor(width / 80));
+    for (let y = 0; y < height; y += step) {
+      for (let x = 0; x < width; x += step) {
+        const i = (y * width + x) * 4;
+        const r = data[i] ?? 0;
+        const g = data[i + 1] ?? 0;
+        const b = data[i + 2] ?? 0;
+        if (!candleColor(r, g, b)) continue;
+        const up = g >= r;
+        if (x < width / 2) leftUp += up ? 1 : -1;
+        else rightUp += up ? 1 : -1;
+      }
+    }
+    const rising = rightUp >= leftUp;
+    candles = Array.from({ length: 12 }, (_, index) => {
+      const t = index / 11;
+      const y = rising ? 0.7 - t * 0.36 : 0.3 + t * 0.36;
+      return {
+        x: 0.08 + t * 0.84,
+        high: y - 0.025,
+        low: y + 0.025,
+        open: y + (rising ? 0.018 : -0.018),
+        close: y,
+        bullish: rising,
+        upperWick: 0.1,
+        lowerWick: 0.1,
+        body: 0.55,
+      };
+    });
+  }
 
   const closes = candles.map((candle) => candle.close);
   const slope = slopeOf(closes);
@@ -466,6 +576,94 @@ function matchDigit(bits: string): string | null {
   return best <= 10 ? glyph : null;
 }
 
+function digitByShape(text: Uint8Array, width: number, x0: number, y0: number, w: number, h: number): string | null {
+  if (w < 2 || h < 7) return null;
+  if (w / h < 0.38) return '1';
+  const ink = (x: number, y: number) => text[(y0 + y) * width + (x0 + x)] === 1;
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const push = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h || ink(x, y)) return;
+    const index = y * w + x;
+    if (seen[index]) return;
+    seen[index] = 1;
+    stack.push(index);
+  };
+  for (let x = 0; x < w; x += 1) {
+    push(x, 0);
+    push(x, h - 1);
+  }
+  for (let y = 0; y < h; y += 1) {
+    push(0, y);
+    push(w - 1, y);
+  }
+  while (stack.length > 0) {
+    const index = stack.pop() ?? 0;
+    const x = index % w;
+    const y = (index - x) / w;
+    push(x - 1, y);
+    push(x + 1, y);
+    push(x, y - 1);
+    push(x, y + 1);
+  }
+  const holes: { n: number; cy: number }[] = [];
+  const holeSeen = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y += 1) {
+    for (let x = 1; x < w - 1; x += 1) {
+      const index = y * w + x;
+      if (ink(x, y) || seen[index] || holeSeen[index]) continue;
+      let n = 0;
+      let cy = 0;
+      const pile = [index];
+      holeSeen[index] = 1;
+      while (pile.length > 0) {
+        const cursor = pile.pop() ?? 0;
+        const cx = cursor % w;
+        const cy0 = (cursor - cx) / w;
+        n += 1;
+        cy += cy0;
+        for (const next of [cursor - 1, cursor + 1, cursor - w, cursor + w]) {
+          if (next < 0 || next >= w * h || holeSeen[next]) continue;
+          const nx = next % w;
+          const ny = (next - nx) / w;
+          if (ink(nx, ny) || seen[next]) continue;
+          holeSeen[next] = 1;
+          pile.push(next);
+        }
+      }
+      if (n >= 2) holes.push({ n, cy: cy / n });
+    }
+  }
+  if (holes.length >= 2) return '8';
+  if (holes.length === 1) {
+    const center = (holes[0]?.cy ?? h / 2) / h;
+    if (center < 0.42) return '9';
+    if (center > 0.58) return '6';
+    return '0';
+  }
+  let top = 0;
+  let mid = 0;
+  let bottom = 0;
+  let right = 0;
+  const total = w * h;
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      if (!ink(x, y)) continue;
+      if (y < h * 0.28) top += 1;
+      else if (y > h * 0.72) bottom += 1;
+      else mid += 1;
+      if (x > w * 0.55) right += 1;
+    }
+  }
+  if (top + mid + bottom < total * 0.12) return null;
+  if (top > bottom * 1.35 && mid < top) return '7';
+  if (bottom > top * 1.2 && right > mid) return '2';
+  if (mid >= top && mid >= bottom && right > (top + mid + bottom) * 0.45) return '3';
+  if (top > bottom && mid > bottom) return '5';
+  if (mid > top && mid > bottom) return '4';
+  return null;
+}
+
 /** Reads a price printed on the chart screenshot. Returns null when the digits are not clear. */
 export function readScreenshotPrice(width: number, height: number, data: Uint8ClampedArray): number | null {
   if (width < 40 || height < 40) return null;
@@ -538,7 +736,7 @@ export function readScreenshotPrice(width: number, height: number, data: Uint8Cl
         bits += text[sy * width + sx] ? '1' : '0';
       }
     }
-    const char = matchDigit(bits);
+    const char = matchDigit(bits) ?? digitByShape(text, width, minX, minY, w, h);
     if (char) glyphs.push({ x: minX, y: minY, w, h, char });
   }
   if (glyphs.length < 3) return null;

@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { GoldBackground } from '../layout/GoldBackground';
 import type { Language } from '../../types';
 
-const STORAGE_KEY = 'damir-club-welcome-v1';
+const STORAGE_KEY = 'damir-club-welcome-v2';
 const AUTO_DISMISS_MS = 4500;
 
 export function welcomeStorageKey(telegramId?: number) {
@@ -12,7 +12,7 @@ export function welcomeStorageKey(telegramId?: number) {
 
 export function hasSeenWelcome(telegramId?: number) {
   try {
-    return localStorage.getItem(welcomeStorageKey(telegramId)) === '1';
+    return sessionStorage.getItem(welcomeStorageKey(telegramId)) === '1';
   } catch {
     return false;
   }
@@ -20,7 +20,7 @@ export function hasSeenWelcome(telegramId?: number) {
 
 export function markWelcomeSeen(telegramId?: number) {
   try {
-    localStorage.setItem(welcomeStorageKey(telegramId), '1');
+    sessionStorage.setItem(welcomeStorageKey(telegramId), '1');
   } catch {
     /* private mode */
   }
@@ -47,20 +47,8 @@ export function WelcomeSplash({ language, telegramId, onDone }: WelcomeSplashPro
   }, [dismiss]);
 
   const lines = uk
-    ? {
-        greet: 'Клуб Даміра',
-        sub: 'Приватний термінал сигналів. Тихо, точно, без зайвого шуму.',
-        punch: 'Смарагдовий люкс · живі ціни · VIP-аналітика',
-        hint: 'Натисніть, щоб увійти в зал',
-        tap: 'Увійти',
-      }
-    : {
-        greet: 'Damir Club',
-        sub: 'A private signal room. Quiet, precise, nothing extra.',
-        punch: 'Emerald luxury · live prices · VIP analytics',
-        hint: 'Tap to enter the room',
-        tap: 'Enter',
-      };
+    ? { kicker: 'Клуб Даміра', greet: 'Вітаю в клубі', tap: 'Увійти' }
+    : { kicker: 'Damir Club', greet: 'Welcome to the club', tap: 'Enter' };
 
   return (
     <AnimatePresence onExitComplete={onDone}>
@@ -77,50 +65,26 @@ export function WelcomeSplash({ language, telegramId, onDone }: WelcomeSplashPro
           <GoldBackground />
           <div className="relative z-10 mx-6 max-w-sm text-center pointer-events-none">
             <motion.p
-              className="font-display text-[10px] font-semibold uppercase tracking-[0.45em] text-prime-gold/75"
-              initial={{ opacity: 0, y: 12 }}
+              className="font-display text-[10px] font-semibold uppercase tracking-[0.45em] text-[#00E58A]/80"
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.9, delay: 0.15 }}
+              transition={{ duration: 0.4 }}
             >
-              PRIVATE ROOM
+              {lines.kicker}
             </motion.p>
             <motion.h1
-              className="font-display mt-5 text-[2.6rem] font-semibold leading-none tracking-wide text-white drop-shadow-[0_0_28px_rgba(52,211,153,0.35)]"
-              initial={{ opacity: 0, y: 24, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 1, delay: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              className="font-sharp mt-4 text-[3.1rem] font-semibold uppercase leading-[0.95] tracking-[0.04em] text-white"
+              initial={{ opacity: 0, clipPath: 'inset(0 0 100% 0)' }}
+              animate={{ opacity: 1, clipPath: 'inset(0 0 0% 0)' }}
+              transition={{ duration: 0.55, delay: 0.15, ease: [0.2, 0.8, 0.2, 1] }}
             >
               {lines.greet}
             </motion.h1>
             <motion.p
-              className="font-serif mt-6 text-xl font-medium leading-snug text-slate-200/95"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.85, delay: 0.95 }}
-            >
-              {lines.sub}
-            </motion.p>
-            <motion.p
-              className="font-display mt-4 text-sm font-medium tracking-wide text-prime-gold/90"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.85, delay: 1.45 }}
-            >
-              {lines.punch}
-            </motion.p>
-            <motion.p
-              className="font-serif mt-3 text-xs leading-relaxed text-slate-500"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.75, delay: 1.85 }}
-            >
-              {lines.hint}
-            </motion.p>
-            <motion.p
-              className="mt-8 text-[10px] uppercase tracking-[0.2em] text-slate-500"
+              className="mt-8 text-[10px] uppercase tracking-[0.28em] text-[#84958F]"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ delay: 2.2, duration: 0.6 }}
+              transition={{ delay: 0.7, duration: 0.35 }}
             >
               {lines.tap}
             </motion.p>

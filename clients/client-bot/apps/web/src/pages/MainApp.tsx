@@ -87,13 +87,9 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
   useWebSocket();
 
   useEffect(() => {
-    if (!telegramId) return;
     if (hasSeenWelcome(telegramId)) return;
-    const isNewcomer = (userProfile?.signalCount ?? 0) === 0;
-    if (isNewcomer || userProfile == null) {
-      setShowWelcome(true);
-    }
-  }, [telegramId, userProfile?.signalCount, userProfile]);
+    setShowWelcome(true);
+  }, [telegramId]);
 
   useEffect(() => subscribeClubJournal(() => setJournal(readClubJournal())), []);
 
@@ -272,8 +268,10 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl px-0.5 ${
-                    active ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-400'
+                  className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl border px-0.5 ${
+                    active
+                      ? 'border-[#00E58A] bg-[#00E58A]/15 text-[#00E58A] shadow-[0_0_16px_rgba(0,229,138,0.18)]'
+                      : 'border-white/15 text-slate-200'
                   }`}
                 >
                   <NavIcon id={item.id} />

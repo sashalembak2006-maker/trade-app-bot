@@ -30,7 +30,7 @@ const TIMEFRAMES = [
 ];
 
 const STAGES = ['Дивлюсь на фото', 'Знаходжу свічки', 'Ставлю угоду'];
-const COVER_LABEL = ['Перше перекриття', 'Друге перекриття', 'Третє перекриття'];
+const COVER_LABEL = ['Перекриття 1', 'Перекриття 2', 'Перекриття 3'];
 
 const MIN_MS = 4200;
 const COVER_MS = 2200;
@@ -74,8 +74,17 @@ function formatEntry(price: number): string {
 }
 
 function dealStrength(report: ChartVisionReport): number {
-  const raw = report.strength ?? 0;
-  if (report.weak || raw < 50) return 55;
+  const bars = report.bars;
+  let boost = 0;
+  if (bars.length >= 9) {
+    const early = bars[Math.floor(bars.length * 0.15)]?.close ?? 0;
+    const mid = bars[Math.floor(bars.length * 0.5)]?.close ?? 0;
+    const last = bars[bars.length - 1]?.close ?? 0;
+    if (Math.abs(last - mid) > 0.08 && Math.abs(mid - early) > 0.05) boost = 24;
+    else if (Math.abs(last - mid) > 0.05) boost = 10;
+  }
+  const raw = (report.strength ?? 0) + boost;
+  if ((report.weak && boost === 0) || raw < 50) return 55;
   if (raw < 60) return 60;
   if (raw < 70) return 65;
   if (raw < 78) return 75;
@@ -110,16 +119,14 @@ async function thumbFromFile(file: File): Promise<string> {
 
 function seenBars(report: ChartVisionReport, anchor: number): CandleBar[] {
   const levels = report.bars.map((bar) => 1 - bar.close);
-  const mid = levels.reduce((sum, value) => sum + value, 0) / levels.length;
+  const lastLevel = levels[levels.length - 1] ?? 0;
   const span = Math.max(0.015, Math.max(...levels) - Math.min(...levels));
   const band = anchor >= 1000 ? anchor * 0.0035 : anchor >= 50 ? anchor * 0.0014 : anchor * 0.0011;
   const now = Math.floor(Date.now() / 1000);
   return report.bars.map((bar, index) => {
-    const priceOf = (y: number) => anchor + ((1 - y) - mid) / span * band;
-    const last = index === report.bars.length - 1;
-    const move = priceOf(bar.close) - priceOf(bar.open);
-    const open = last ? anchor - move : priceOf(bar.open);
-    const close = last ? anchor : priceOf(bar.close);
+    const priceOf = (y: number) => anchor + ((1 - y) - lastLevel) / span * band;
+    const open = priceOf(bar.open);
+    const close = priceOf(bar.close);
     const high = priceOf(Math.min(bar.high, bar.low));
     const low = priceOf(Math.max(bar.high, bar.low));
     return {
@@ -151,34 +158,24 @@ function PhotoMark({ report }: { report: ChartVisionReport }) {
   );
 }
 
-function TimerRing({ seconds, total, sell }: { seconds: number; total: number; sell: boolean }) {
-  const radius = 46;
-  const circ = 2 * Math.PI * radius;
+function DealTimer({ seconds, total, sell }: { seconds: number; total: number; sell: boolean }) {
   const left = total > 0 ? Math.max(0, Math.min(1, seconds / total)) : 0;
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
   const label = `${minutes}:${String(rest).padStart(2, '0')}`;
-  const color = sell ? '#fb7185' : '#00E58A';
   return (
-    <div className="relative mx-auto h-36 w-36">
-      <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-        <circle cx="60" cy="60" r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
-        <motion.circle
-          cx="60"
-          cy="60"
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          animate={{ strokeDashoffset: circ * (1 - left) }}
-          transition={{ duration: 0.35 }}
+    <div>
+      <div className="flex items-end justify-between">
+        <p className="font-sharp text-[2.6rem] leading-none tracking-wide text-[#F5F7F6]">{label}</p>
+        <p className="pb-1 text-[10px] tracking-[0.28em] text-[#84958F]">ДО ЕКСПІРАЦІЇ</p>
+      </div>
+      <div className="mt-2 h-[2px] overflow-hidden bg-white/10">
+        <motion.div
+          className="h-full"
+          animate={{ width: `${left * 100}%` }}
+          transition={{ duration: 0.25 }}
+          style={{ background: sell ? '#fb7185' : '#00E58A' }}
         />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <p className="font-display text-3xl text-[#F5F7F6]">{label}</p>
-        <p className="text-[9px] tracking-[0.28em] text-[#84958F]">ТАЙМЕР</p>
       </div>
     </div>
   );
@@ -336,19 +333,15 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
 
   const mark = (kind: 'win' | 'loss') => {
     if (!report?.direction || entry == null) return;
-    if (kind === 'win') {
-      recordClubTrade({
-        symbol: asset,
-        direction: report.direction === 'BUY' ? 'CALL' : 'PUT',
-        entryPrice: entry,
-        timeframe,
-        result: 'win',
-        multiplier: cover === 0 ? 1 : cover === 1 ? 2 : cover === 2 ? 4 : 8,
-      });
-      setPhase('won');
-      return;
-    }
-    setPhase('loss');
+    recordClubTrade({
+      symbol: asset,
+      direction: report.direction === 'BUY' ? 'CALL' : 'PUT',
+      entryPrice: entry,
+      timeframe,
+      result: kind === 'win' ? 'win' : 'loss',
+      multiplier: cover === 0 ? 1 : cover === 1 ? 2 : cover === 2 ? 4 : 8,
+    });
+    setPhase(kind === 'win' ? 'won' : 'loss');
   };
 
   const startCover = async () => {
@@ -480,100 +473,115 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
         )}
 
         {screen === 'scan' && preview && (
-          <motion.div key="scan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="overflow-hidden rounded-[32px] border border-[#00E58A]/30 bg-[#06140F]">
-            <div className="relative h-72">
-              <img src={preview} alt="" className="h-full w-full object-cover opacity-60" />
-              <motion.div className="absolute inset-x-0 h-24 bg-gradient-to-b from-transparent via-[#00E58A]/40 to-transparent" animate={{ top: ['-12%', '88%'] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }} />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#020806] via-transparent to-[#020806]/40" />
+          <motion.div
+            key="scan"
+            initial={{ opacity: 0, scale: 1.04 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
+            className="relative overflow-hidden border border-[#00E58A]/40 bg-[#04110c]"
+          >
+            <div className="pointer-events-none absolute left-2 top-2 h-4 w-4 border-l border-t border-[#00E58A]" />
+            <div className="pointer-events-none absolute right-2 top-2 h-4 w-4 border-r border-t border-[#00E58A]" />
+            <div className="pointer-events-none absolute bottom-2 left-2 h-4 w-4 border-b border-l border-[#00E58A]" />
+            <div className="pointer-events-none absolute bottom-2 right-2 h-4 w-4 border-b border-r border-[#00E58A]" />
+            <div className="relative h-64 overflow-hidden">
+              <motion.img src={preview} alt="" className="h-full w-full object-cover" animate={{ scale: [1.08, 1] }} transition={{ duration: 3.2, ease: 'easeOut' }} />
+              <motion.div className="absolute inset-x-0 h-[2px] bg-[#00E58A] shadow-[0_0_16px_#00E58A]" animate={{ top: ['6%', '92%'] }} transition={{ duration: 1.15, repeat: Infinity, ease: 'linear' }} />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#04110c] via-transparent to-[#04110c]/30" />
             </div>
-            <div className="-mt-14 relative px-5 pb-8 text-center">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#00E58A]">{scanTitle}</p>
-              <p className="mt-2 font-serif text-2xl text-[#F5F7F6]">{STAGES[stage]}</p>
-              <p className="mt-3 font-display text-5xl text-[#00E58A]">{progress}%</p>
-              <div className="mx-auto mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-white/10">
+            <div className="relative px-4 pb-5 pt-1">
+              <div className="flex items-end justify-between">
+                <div>
+                  <p className="text-[10px] tracking-[0.32em] text-[#00E58A]">{scanTitle.toUpperCase()}</p>
+                  <p className="font-sharp mt-1 text-2xl tracking-wide text-[#F5F7F6]">{STAGES[stage]}</p>
+                </div>
+                <p className="font-sharp text-4xl leading-none text-[#00E58A]">{progress}</p>
+              </div>
+              <div className="mt-3 h-[2px] bg-white/10">
                 <motion.div className="h-full bg-[#00E58A]" animate={{ width: `${progress}%` }} />
               </div>
             </div>
           </motion.div>
         )}
 
-        {screen === 'result' && report && analyzedAt && preview && (
-          <motion.div key="result" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
-            {report.status !== 'signal' || report.direction == null || entry == null ? (
-              <div className="rounded-[24px] border border-amber-200/30 bg-[#06140F] p-5 text-center">
-                <p className="font-serif text-2xl text-amber-100">Потрібне чіткіше фото</p>
-                <p className="mt-2 text-sm leading-relaxed text-[#d7ebe3]">{report.summary}</p>
-                <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Інше фото</button>
-              </div>
-            ) : (
-              <>
-                <div className={`rounded-[24px] border px-4 py-3 ${sell ? 'border-rose-300/35 bg-rose-500/10' : 'border-[#00E58A]/35 bg-[#00E58A]/10'}`}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] uppercase tracking-[0.2em] text-[#84958F]">{cover > 0 ? `Перекриття ${cover}` : 'Угода'}</p>
-                      <p className={`mt-1 font-serif text-3xl leading-none ${sell ? 'text-rose-100' : 'text-[#F5F7F6]'}`}>
-                        <span className="mr-2">{sell ? '↓' : '↑'}</span>
-                        {sell ? 'Вниз' : 'Вгору'}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-display text-xl text-[#F5F7F6]">{formatEntry(entry)}</p>
-                      <p className={`mt-1 text-sm ${sell ? 'text-rose-200' : 'text-[#00E58A]'}`}>Сила {strength}%</p>
-                    </div>
+        {screen === 'result' && report && analyzedAt && preview && entry != null && report.direction && (
+          <motion.div key="result" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
+            {phase !== 'won' && phase !== 'loss' && (
+              <div className="overflow-hidden border border-white/15 bg-[#04110c]">
+                <div className={`h-[2px] ${sell ? 'bg-rose-400' : 'bg-[#00E58A]'}`} />
+                <div className="flex items-end justify-between gap-3 px-4 pb-2 pt-3">
+                  <div>
+                    <p className="text-[10px] tracking-[0.32em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : 'УГОДА'}</p>
+                    <motion.p
+                      initial={{ clipPath: 'inset(0 100% 0 0)' }}
+                      animate={{ clipPath: 'inset(0 0% 0 0)' }}
+                      transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
+                      className={`font-sharp mt-1 text-[2.7rem] leading-none tracking-[0.08em] ${sell ? 'text-rose-200' : 'text-[#00E58A]'}`}
+                    >
+                      {sell ? 'ВНИЗ' : 'ВГОРУ'}
+                    </motion.p>
                   </div>
-                  <p className="mt-2 text-[11px] text-[#84958F]">{asset} · {tfLabel}</p>
+                  <div className="pb-1 text-right">
+                    <p className="font-sharp text-2xl leading-none tracking-wide text-[#F5F7F6]">{formatEntry(entry)}</p>
+                    <p className="mt-1 text-[10px] tracking-[0.22em] text-[#84958F]">СИЛА {strength}%</p>
+                  </div>
                 </div>
+                <div className="px-4 pb-4">
+                  <p className="mb-2 text-[10px] tracking-[0.18em] text-[#84958F]">{asset} · {tfLabel}</p>
+                  {phase === 'live' && <DealTimer seconds={secondsLeft} total={totalSeconds} sell={sell} />}
+                </div>
+              </div>
+            )}
 
-                {phase === 'live' && <TimerRing seconds={secondsLeft} total={totalSeconds} sell={sell} />}
-
-                {phase === 'choice' && (
-                  <div className="space-y-2 text-center">
-                    <p className="text-[11px] uppercase tracking-[0.22em] text-[#84958F]">Час вийшов</p>
-                    {cover < 3 && (
-                      <button type="button" onClick={() => void startCover()} className="w-full rounded-[22px] border border-[#00E58A]/40 bg-[#00E58A]/10 py-3.5 text-sm font-semibold tracking-[0.12em] text-[#F5F7F6]">
-                        {COVER_LABEL[cover]}
-                      </button>
-                    )}
-                    <button type="button" onClick={() => mark('win')} className="w-full rounded-[22px] bg-[#00E58A] py-3.5 text-sm font-semibold tracking-[0.12em] text-[#04140e]">
-                      Угода зійшла
-                    </button>
-                    {cover >= 3 && (
-                      <button type="button" onClick={() => mark('loss')} className="w-full rounded-[22px] border border-rose-300/40 py-3.5 text-sm tracking-[0.08em] text-rose-100">
-                        Зафіксувати мінус
-                      </button>
-                    )}
-                  </div>
+            {phase === 'choice' && (
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => mark('win')} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.14em] text-[#04140e]">
+                  УГОДА ЗАЙШЛА
+                </button>
+                {cover < 3 ? (
+                  <button type="button" onClick={() => void startCover()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.12em] text-[#F5F7F6]">
+                    {COVER_LABEL[cover]}
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => mark('loss')} className="border border-rose-300/50 py-4 font-sharp text-sm tracking-[0.08em] text-rose-100">
+                    УГОДА НЕ ЗАЙШЛА
+                  </button>
                 )}
+              </div>
+            )}
 
-                {phase === 'won' && (
-                  <div className="rounded-[24px] border border-[#00E58A]/30 bg-[#06140F] px-4 py-6 text-center">
-                    <p className="font-serif text-3xl text-[#F5F7F6]">Угода зійшла</p>
-                    <p className="mt-2 text-sm text-[#84958F]">{asset} · {formatEntry(entry)}</p>
-                    <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-4 w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
+            {phase === 'won' && (
+              <div className="border border-[#00E58A]/40 bg-[#04110c] px-4 py-8 text-center">
+                <motion.svg viewBox="0 0 72 72" className="mx-auto h-16 w-16" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 16 }}>
+                  <motion.circle cx="36" cy="36" r="28" fill="none" stroke="#00E58A" strokeWidth="1.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45 }} />
+                  <motion.path d="M22 37.5 32 47 50 27" fill="none" stroke="#00E58A" strokeWidth="2.2" strokeLinecap="square" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: 0.3 }} />
+                </motion.svg>
+                <p className="font-sharp mt-4 text-3xl tracking-[0.12em] text-[#00E58A]">УГОДА ЗАЙШЛА</p>
+                <p className="mt-2 text-[11px] tracking-[0.22em] text-[#84958F]">додано в статистику</p>
+                <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-5 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
+              </div>
+            )}
+
+            {phase === 'loss' && (
+              <div className="border border-rose-300/30 bg-[#04110c] px-4 py-8 text-center">
+                <p className="font-sharp text-3xl tracking-[0.08em] text-rose-100">УГОДА НЕ ЗАЙШЛА</p>
+                <p className="mt-2 text-[11px] tracking-[0.22em] text-[#84958F]">додано в статистику</p>
+                <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-5 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
+              </div>
+            )}
+
+            {(phase === 'live' || phase === 'choice') && (
+              <>
+                <button type="button" onClick={() => setZoom(true)} className="relative block w-full overflow-hidden border border-white/10 bg-black">
+                  <img src={preview} alt="Фото з позначкою" className="max-h-56 w-full object-contain" />
+                  <PhotoMark report={report} />
+                </button>
+                {chartBars.length >= 6 && (
+                  <div className="overflow-hidden border border-white/10 bg-[#04110c]">
+                    <p className="px-3 pt-3 text-[10px] tracking-[0.18em] text-[#84958F]">ЗІ ЗНІМКА · {formatEntry(entry)}</p>
+                    <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-48" />
                   </div>
-                )}
-
-                {phase === 'loss' && (
-                  <div className="rounded-[24px] border border-rose-300/30 bg-[#06140F] px-4 py-6 text-center">
-                    <p className="font-serif text-3xl text-rose-100">Мінус зафіксовано</p>
-                    <p className="mt-2 text-sm text-[#84958F]">Три перекриття не зайшли.</p>
-                    <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-4 w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
-                  </div>
-                )}
-
-                {(phase === 'live' || phase === 'choice') && (
-                  <>
-                    <button type="button" onClick={() => setZoom(true)} className="relative block w-full overflow-hidden rounded-[24px] border border-white/10 bg-black">
-                      <img src={preview} alt="Фото з позначкою" className="max-h-56 w-full object-contain" />
-                      <PhotoMark report={report} />
-                    </button>
-                    {chartBars.length >= 6 && (
-                      <div className="overflow-hidden rounded-[24px] border border-[#00E58A]/20 bg-[#06140F]">
-                        <p className="px-3 pt-3 text-[10px] uppercase tracking-[0.16em] text-[#84958F]">Графік зі знімка · {formatEntry(entry)}</p>
-                        <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-48" />
-                      </div>
-                    )}
-                  </>
                 )}
               </>
             )}
