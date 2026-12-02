@@ -62,6 +62,18 @@ export type SyncedUser = {
   language?: string;
 };
 
+export async function verifyPlatformId(telegramId: string, platformAccountId: string) {
+  return apiCall<{ platformAccountId?: string; deposited?: boolean; amount?: number | null }>(
+    `/users/${telegramId}/verify-id`,
+    'POST',
+    { platformAccountId },
+  );
+}
+
+export async function joinGiveaway(telegramId: string) {
+  return apiCall<{ joined: boolean; total: number }>('/giveaway/join', 'POST', { telegramId });
+}
+
 export async function setUserLanguage(telegramId: string, language: string) {
   return apiCall(`/users/${telegramId}/language`, 'POST', { language });
 }

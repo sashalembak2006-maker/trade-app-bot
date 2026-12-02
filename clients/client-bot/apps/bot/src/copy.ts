@@ -19,6 +19,17 @@ export type BotCopy = {
   registration: string;
   registerBtn: string;
   registeredBtn: string;
+  activation: string;
+  checkIdBtn: string;
+  questionBtn: string;
+  giveawayBtn: string;
+  sendId: string;
+  idOk: (id: string) => string;
+  idMissing: string;
+  idBad: string;
+  idTaken: string;
+  giveawayJoined: (total: number) => string;
+  giveawayAlready: (total: number) => string;
   closed: string;
   instruction: (minDeposit: string) => string;
   registerLink: string;
@@ -59,8 +70,32 @@ const uk: BotCopy = {
     '3. Постав галочку угоди і натисни Sign Up\n' +
     '4. Підтвердь валюту акаунта і зайди в термінал\n\n' +
     'Коли акаунт готовий, натисни «Я зареєструвався» і вкажи свій Pocket Option ID.',
-  registerBtn: '📝 Реєстрація',
+  registerBtn: 'Зареєструватися',
   registeredBtn: '✅ Я зареєструвався',
+  activation:
+    'Алгоритмічний термінал для OTC-торгівлі\n\n' +
+    'Що всередині:\n' +
+    '▫️ 140+ індикаторів і патернів ціни\n' +
+    '▫️ Live-аналіз ринку 24/7\n' +
+    '▫️ Точні сигнали CALL / PUT\n' +
+    '▫️ Контроль ризику та статистика\n\n' +
+    'Активація — 3 кроки:\n' +
+    '1️⃣ Зареєструйте НОВИЙ акаунт на Pocket Option\n' +
+    '2️⃣ Перегляньте відео нижче — 60 секунд\n' +
+    '3️⃣ Надішліть сюди свій Pocket Option ID\n\n' +
+    '⚠️ Якщо акаунт уже є — створіть новий. Без цього бот не підключиться.\n\n' +
+    '✅ Після перевірки ID — доступ до депозиту та сигналів.',
+  checkIdBtn: 'Перевірити ID',
+  questionBtn: '💬 Поставити запитання',
+  giveawayBtn: '🎁 УЧАСТВУВАТИ В РОЗІГРАШІ',
+  sendId: 'Надішли свій Pocket Option ID одним повідомленням. Лише цифри.',
+  idOk: (id) => `✅ ID підтверджено: \`${id}\`\n\nДалі відкриті депозит і сигнали.`,
+  idMissing:
+    '❌ Цей ID не знайдено в постбеку.\n\nЗареєструйся за кнопкою «Зареєструватися» і зачекай хвилину. Перевіряється лише новий акаунт з цього посилання.',
+  idBad: 'Надішли лише цифри Pocket Option ID.',
+  idTaken: '❌ Цей Pocket Option ID уже прив’язаний до іншого Telegram.',
+  giveawayJoined: (total) => `🎁 Ти в розіграші.\nУчасників: ${total}`,
+  giveawayAlready: (total) => `🎁 Ти вже береш участь.\nУчасників: ${total}`,
   closed: '🔒 Доступ закритий. Зверніться до адміністратора або очікуйте запрошення.',
   instruction: (min) =>
     '📘 *Інструкція*\n\n' +
@@ -111,8 +146,32 @@ const ru: BotCopy = {
     '3. Поставь галочку соглашения и нажми Sign Up\n' +
     '4. Подтверди валюту аккаунта и зайди в терминал\n\n' +
     'Когда аккаунт готов, нажми «Я зарегистрировался» и укажи свой Pocket Option ID.',
-  registerBtn: '📝 Регистрация',
+  registerBtn: 'Зарегистрироваться',
   registeredBtn: '✅ Я зарегистрировался',
+  activation:
+    'Алгоритмический терминал для OTC-торговли\n\n' +
+    'Что внутри:\n' +
+    '▫️ 140+ индикаторов и паттернов цены\n' +
+    '▫️ Live-анализ рынка 24/7\n' +
+    '▫️ Точные сигналы CALL / PUT\n' +
+    '▫️ Контроль риска и статистика\n\n' +
+    'Активация — 3 шага:\n' +
+    '1️⃣ Зарегистрируйте НОВЫЙ аккаунт на Pocket Option\n' +
+    '2️⃣ Посмотрите видео ниже — 60 секунд\n' +
+    '3️⃣ Пришлите сюда свой Pocket Option ID\n\n' +
+    '⚠️ Если аккаунт уже есть — создайте новый. Без этого бот не подключится.\n\n' +
+    '✅ После проверки ID — доступ к депозиту и сигналам.',
+  checkIdBtn: 'Проверить ID',
+  questionBtn: '💬 Задать вопрос',
+  giveawayBtn: '🎁 УЧАСТВОВАТЬ В РОЗЫГРЫШЕ',
+  sendId: 'Пришли свой Pocket Option ID одним сообщением. Только цифры.',
+  idOk: (id) => `✅ ID подтверждён: \`${id}\`\n\nДальше открыты депозит и сигналы.`,
+  idMissing:
+    '❌ Этот ID не найден в постбеке.\n\nЗарегистрируйся по кнопке «Зарегистрироваться» и подожди минуту. Проверяется только новый аккаунт по этой ссылке.',
+  idBad: 'Пришли только цифры Pocket Option ID.',
+  idTaken: '❌ Этот Pocket Option ID уже привязан к другому Telegram.',
+  giveawayJoined: (total) => `🎁 Ты в розыгрыше.\nУчастников: ${total}`,
+  giveawayAlready: (total) => `🎁 Ты уже участвуешь.\nУчастников: ${total}`,
   closed: '🔒 Доступ закрыт. Напишите администратору или дождитесь приглашения.',
   instruction: (min) =>
     '📘 *Инструкция*\n\n' +
@@ -160,8 +219,32 @@ const en: BotCopy = {
     '3. Accept the agreement and tap Sign Up\n' +
     '4. Confirm the account currency and open the terminal\n\n' +
     'When the account is ready, tap “I have registered” and enter your Pocket Option ID.',
-  registerBtn: '📝 Registration',
+  registerBtn: 'Register',
   registeredBtn: '✅ I have registered',
+  activation:
+    'An algorithmic terminal for OTC trading\n\n' +
+    'Inside:\n' +
+    '▫️ 140+ indicators and price patterns\n' +
+    '▫️ Live market analysis 24/7\n' +
+    '▫️ Precise CALL / PUT signals\n' +
+    '▫️ Risk control and statistics\n\n' +
+    'Activation — 3 steps:\n' +
+    '1️⃣ Register a NEW Pocket Option account\n' +
+    '2️⃣ Watch the video below — 60 seconds\n' +
+    '3️⃣ Send your Pocket Option ID here\n\n' +
+    '⚠️ If you already have an account, create a new one. Otherwise the bot cannot connect.\n\n' +
+    '✅ After the ID check you get the deposit and the signals.',
+  checkIdBtn: 'Check ID',
+  questionBtn: '💬 Ask a question',
+  giveawayBtn: '🎁 JOIN THE GIVEAWAY',
+  sendId: 'Send your Pocket Option ID in one message. Digits only.',
+  idOk: (id) => `✅ ID confirmed: \`${id}\`\n\nThe deposit and the signals are now open.`,
+  idMissing:
+    '❌ This ID is not in the postback yet.\n\nRegister with the “Register” button and wait a minute. Only a new account from that link can be checked.',
+  idBad: 'Send only the digits of your Pocket Option ID.',
+  idTaken: '❌ This Pocket Option ID is already linked to another Telegram.',
+  giveawayJoined: (total) => `🎁 You are in the giveaway.\nEntries: ${total}`,
+  giveawayAlready: (total) => `🎁 You are already in.\nEntries: ${total}`,
   closed: '🔒 Access is closed. Contact the administrator or wait for an invite.',
   instruction: (min) =>
     '📘 *Instructions*\n\n' +
@@ -209,8 +292,32 @@ const hi: BotCopy = {
     '3. समझौते पर निशान लगाएँ और Sign Up दबाएँ\n' +
     '4. खाते की मुद्रा पुष्टि करें और टर्मिनल खोलें\n\n' +
     'खाता तैयार हो तो «मैंने पंजीकरण कर लिया» दबाएँ और अपना Pocket Option ID लिखें।',
-  registerBtn: '📝 पंजीकरण',
+  registerBtn: 'पंजीकरण करें',
   registeredBtn: '✅ मैंने पंजीकरण कर लिया',
+  activation:
+    'OTC ट्रेडिंग के लिए एल्गोरिदमिक टर्मिनल\n\n' +
+    'अंदर क्या है:\n' +
+    '▫️ 140+ इंडिकेटर और कीमत के पैटर्न\n' +
+    '▫️ बाज़ार का लाइव विश्लेषण 24/7\n' +
+    '▫️ सटीक CALL / PUT सिग्नल\n' +
+    '▫️ जोखिम नियंत्रण और आँकड़े\n\n' +
+    'सक्रियण — 3 चरण:\n' +
+    '1️⃣ Pocket Option पर नया खाता बनाएँ\n' +
+    '2️⃣ नीचे का वीडियो देखें — 60 सेकंड\n' +
+    '3️⃣ अपना Pocket Option ID यहाँ भेजें\n\n' +
+    '⚠️ अगर खाता पहले से है, तो नया बनाएँ। इसके बिना बॉट नहीं जुड़ेगा।\n\n' +
+    '✅ ID जाँच के बाद जमा और सिग्नल खुलेंगे।',
+  checkIdBtn: 'ID जाँचें',
+  questionBtn: '💬 प्रश्न पूछें',
+  giveawayBtn: '🎁 ड्रॉ में शामिल हों',
+  sendId: 'अपना Pocket Option ID एक संदेश में भेजें। केवल अंक।',
+  idOk: (id) => `✅ ID पुष्टि हो गया: \`${id}\`\n\nअब जमा और सिग्नल खुले हैं।`,
+  idMissing:
+    '❌ यह ID पोस्टबैक में नहीं मिला।\n\n«पंजीकरण करें» से नया खाता बनाएँ और एक मिनट रुकें। जाँच उसी लिंक के नए खाते की होती है।',
+  idBad: 'केवल Pocket Option ID के अंक भेजें।',
+  idTaken: '❌ यह Pocket Option ID किसी और Telegram से जुड़ा है।',
+  giveawayJoined: (total) => `🎁 आप ड्रॉ में हैं।\nप्रतिभागी: ${total}`,
+  giveawayAlready: (total) => `🎁 आप पहले से शामिल हैं।\nप्रतिभागी: ${total}`,
   closed: '🔒 पहुँच बंद है। प्रशासक से लिखें या निमंत्रण की प्रतीक्षा करें।',
   instruction: (min) =>
     '📘 *निर्देश*\n\n' +

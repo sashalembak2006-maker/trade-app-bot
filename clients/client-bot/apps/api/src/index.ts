@@ -45,6 +45,7 @@ app.use(
 );
 
 app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: false }));
 app.use(requestLogger);
 
 app.get('/health', (_req, res) => {

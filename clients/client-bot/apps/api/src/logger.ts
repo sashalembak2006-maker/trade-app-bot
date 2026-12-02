@@ -32,7 +32,7 @@ export function requestLogger(
   const start = Date.now();
   res.on('finish', () => {
     const ms = Date.now() - start;
-    const path = req.originalUrl ?? req.url;
+    const path = (req.originalUrl ?? req.url).replace(/([?&]secret=)[^&]*/gi, '$1REDACTED');
     const level: Level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
     emit(level, `${req.method} ${path} -> ${res.statusCode} (${ms}ms)`);
   });

@@ -3,7 +3,7 @@ import { existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Bot, InlineKeyboard, InputFile, type Context } from 'grammy';
-import { syncUser, claimDeposit, inviteUser, setUserLanguage, type SyncedUser } from './api.js';
+import { syncUser, claimDeposit, inviteUser, setUserLanguage, verifyPlatformId, joinGiveaway, type SyncedUser } from './api.js';
 import { isAdmin, registerAdminHandlers } from './admin.js';
 import { LANGUAGE_BUTTONS, WELCOME_PICK, copy, parseLang, type Lang } from './copy.js';
 
@@ -15,8 +15,7 @@ const webAppUrl =
   process.env.WEBAPP_URL ?? 'http://127.0.0.1:5174';
 const pocketUrl = process.env.POCKET_REFERRAL_URL ?? 'https://pocketoption.com';
 const depositUrl = process.env.DEPOSIT_URL ?? pocketUrl;
-const supportUrl = process.env.SUPPORT_URL ?? 'https://t.me/clienttradebot';
-const reviewsUrl = process.env.REVIEWS_URL ?? 'https://t.me/clienttradebot';
+const questionUrl = process.env.QUESTION_URL || process.env.SUPPORT_URL || 'https://t.me/damir/manager';
 const requiredChannelId = process.env.REQUIRED_CHANNEL_ID || '-1005629715424';
 const requiredChannelUrl = process.env.REQUIRED_CHANNEL_URL || 'https://t.me/+Fqq5tEQM3fowOTI0';
 const autoInviteOnSubscribe = !['false', '0', 'no'].includes(
@@ -26,7 +25,6 @@ const onboardingVideoFileId = process.env.ONBOARDING_VIDEO_FILE_ID ?? '';
 const onboardingVideoUrl = process.env.ONBOARDING_VIDEO_URL ?? '';
 const onboardingVideoPath = join(__dirname, '..', 'assets', 'onboarding.mp4');
 const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
-const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
 const adminIds = (process.env.TELEGRAM_ADMIN_IDS ?? process.env.ADMIN_TELEGRAM_IDS ?? '')
   .split(',')
   .map((s) => s.trim())
@@ -46,6 +44,7 @@ function logBot(level: 'info' | 'warn' | 'error', msg: string, meta?: unknown) {
 
 const bot = new Bot(token);
 const chosenLanguage = new Map<number, Lang>();
+const waitingForId = new Set<number>();
 
 function langOf(user: SyncedUser | null, userId: number): Lang {
   return chosenLanguage.get(userId) ?? parseLang(user?.language);
@@ -110,10 +109,11 @@ function buildWelcomeKeyboard(showWebApp: boolean, lang: Lang): InlineKeyboard {
   const text = copy(lang);
   const kb = new InlineKeyboard()
     .text(text.instructionBtn, 'menu:instruction')
-    .url(text.reviews, reviewsUrl)
-    .row()
-    .url(text.support, supportUrl)
     .text(text.changeLanguage, 'menu:language')
+    .row()
+    .url(text.questionBtn, questionUrl)
+    .row()
+    .text(text.giveawayBtn, 'menu:giveaway')
     .row();
 
   if (showWebApp && isHttpsUrl(appUrl(lang))) {
@@ -151,11 +151,16 @@ function channelMatches(chatId: number, username?: string): boolean {
   return Boolean(username && username.toLowerCase() === handle);
 }
 
-function registrationKeyboard(lang: Lang): InlineKeyboard {
+function activationKeyboard(lang: Lang): InlineKeyboard {
   const text = copy(lang);
-  const kb = new InlineKeyboard().url(text.registerBtn, pocketUrl);
-  if (isHttpsUrl(appUrl(lang))) kb.row().webApp(text.registeredBtn, appUrl(lang));
-  return kb;
+  return new InlineKeyboard()
+    .url(text.registerBtn, pocketUrl)
+    .row()
+    .text(text.checkIdBtn, 'menu:check_id')
+    .row()
+    .url(text.questionBtn, questionUrl)
+    .row()
+    .text(text.giveawayBtn, 'menu:giveaway');
 }
 
 async function grantInvite(telegramId: number) {
@@ -169,25 +174,24 @@ async function grantInvite(telegramId: number) {
 }
 
 async function sendRegistrationStep(ctx: Context, lang: Lang) {
-  const caption = copy(lang).registration;
-  const reply_markup = registrationKeyboard(lang);
+  const text = copy(lang);
+  const caption = `🔷 ${botDisplayName}\n${text.activation}`;
+  const reply_markup = activationKeyboard(lang);
+  await ctx.reply(caption, { reply_markup });
   try {
     if (onboardingVideoFileId) {
-      await ctx.replyWithVideo(onboardingVideoFileId, { caption, reply_markup });
+      await ctx.replyWithVideo(onboardingVideoFileId);
       return;
     }
     if (onboardingVideoUrl) {
-      await ctx.replyWithVideo(onboardingVideoUrl, { caption, reply_markup });
+      await ctx.replyWithVideo(onboardingVideoUrl);
       return;
     }
     if (existsSync(onboardingVideoPath)) {
-      await ctx.replyWithVideo(new InputFile(onboardingVideoPath), { caption, reply_markup });
-      return;
+      await ctx.replyWithVideo(new InputFile(onboardingVideoPath));
     }
-    await ctx.reply(caption, { reply_markup });
   } catch (e) {
-    logBot('warn', 'registration video failed, sending text', e instanceof Error ? e.message : e);
-    await ctx.reply(caption, { reply_markup }).catch(() => undefined);
+    logBot('warn', 'registration video failed', e instanceof Error ? e.message : e);
   }
 }
 
@@ -233,11 +237,6 @@ async function sendWelcomeMessage(ctx: Context, showWebApp: boolean, lang: Lang)
   try {
     if (welcomeImageUrl) {
       await ctx.replyWithPhoto(welcomeImageUrl, { caption, reply_markup });
-      return;
-    }
-
-    if (existsSync(welcomeLocalPath)) {
-      await ctx.replyWithPhoto(new InputFile(welcomeLocalPath), { caption, reply_markup });
       return;
     }
 
@@ -323,6 +322,69 @@ bot.callbackQuery('menu:instruction', async (ctx) => {
     parse_mode: 'Markdown',
     reply_markup: new InlineKeyboard().url(text.registerLink, pocketUrl).row().url(text.depositLink, depositUrl),
   });
+});
+
+bot.callbackQuery('menu:check_id', async (ctx) => {
+  const from = ctx.from;
+  if (!from) return;
+  waitingForId.add(from.id);
+  const lang = langOf(null, from.id);
+  await ctx.answerCallbackQuery();
+  await ctx.reply(copy(lang).sendId);
+});
+
+bot.callbackQuery('menu:giveaway', async (ctx) => {
+  const from = ctx.from;
+  if (!from) return;
+  const user = await syncUser(from.id, from).catch(() => null);
+  const lang = langOf(user, from.id);
+  const text = copy(lang);
+  try {
+    const result = await joinGiveaway(String(from.id));
+    await ctx.answerCallbackQuery();
+    await ctx.reply(result.joined ? text.giveawayJoined(result.total) : text.giveawayAlready(result.total));
+  } catch (e) {
+    logBot('warn', 'giveaway join failed', e instanceof Error ? e.message : e);
+    await ctx.answerCallbackQuery({ text: text.unavailable, show_alert: true }).catch(() => undefined);
+  }
+});
+
+bot.on('message:text', async (ctx, next) => {
+  const from = ctx.from;
+  if (!from) return next();
+  const raw = ctx.message.text.trim();
+  if (raw.startsWith('/')) return next();
+  const waiting = waitingForId.has(from.id);
+  const looksLikeId = /^\d{4,16}$/.test(raw);
+  if (!waiting && !looksLikeId) return next();
+
+  const user = await syncUser(from.id, from).catch(() => null);
+  const lang = langOf(user, from.id);
+  const text = copy(lang);
+  if (!waiting && user?.platformAccountId) return next();
+  if (!looksLikeId) {
+    await ctx.reply(text.idBad);
+    return;
+  }
+  try {
+    await verifyPlatformId(String(from.id), raw);
+    waitingForId.delete(from.id);
+    await ctx.reply(text.idOk(raw), { parse_mode: 'Markdown' });
+    const fresh = await syncUser(from.id, from).catch(() => user);
+    await continueInLanguage(ctx, fresh, isAdmin(String(from.id), adminIds), lang);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : '';
+    if (msg.includes('POSTBACK_MISS')) {
+      await ctx.reply(text.idMissing);
+      return;
+    }
+    if (msg.includes('ID_TAKEN')) {
+      await ctx.reply(text.idTaken);
+      return;
+    }
+    logBot('warn', 'ID check failed', msg);
+    await ctx.reply(text.unavailable);
+  }
 });
 
 bot.callbackQuery('menu:language', async (ctx) => {

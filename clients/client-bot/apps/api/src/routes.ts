@@ -5,6 +5,7 @@ import adminRoutes from './routes/admin.js';
 import bridgeRoutes from './routes/bridge.js';
 import collectorRoutes from './routes/collector.js';
 import botAdminRoutes from './routes/bot-admin.js';
+import postbackRoutes from './routes/postback.js';
 import ticksRoutes from './routes/ticks.js';
 import candleRoutes from './routes/candles.js';
 import { getMarketStatus, getMarketMode, setMarketMode, isRuntimeModeSwitchAllowed } from './market.js';
@@ -49,6 +50,7 @@ router.post('/market/mode', (req, res) => {
 
 router.use('/bridge', bridgeRoutes);
 router.use('/collector', collectorRoutes);
+router.use('/postback', postbackRoutes);
 router.use('/bot-admin', botAdminRoutes);
 router.use('/', ticksRoutes);
 router.use('/', candleRoutes);

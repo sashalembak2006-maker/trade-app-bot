@@ -66,3 +66,20 @@ model Admin {
   role         String   @default("admin")
   createdAt    DateTime @default(now())
 }
+
+model AffiliateEvent {
+  id                String   @id @default(uuid())
+  platformAccountId String
+  eventType         String
+  amount            Float?
+  clickId           String?
+  createdAt         DateTime @default(now())
+
+  @@index([platformAccountId])
+}
+
+model GiveawayEntry {
+  id         Int      @id @default(autoincrement())
+  telegramId BigInt   @unique
+  createdAt  DateTime @default(now())
+}

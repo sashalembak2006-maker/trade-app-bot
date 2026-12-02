@@ -72,7 +72,7 @@ router.get('/deposit-requests', async (req, res) => {
 });
 
 router.get('/analytics', async (_req, res) => {
-  const [totalUsers, withAccess, vip, pendingDeposits, pendingDepositUsers, signals, invited, pendingInvite] =
+  const [totalUsers, withAccess, vip, pendingDeposits, pendingDepositUsers, signals, giveawayEntries, invited, pendingInvite] =
     await Promise.all([
       prisma.user.count(),
       prisma.user.count({
@@ -89,6 +89,7 @@ router.get('/analytics', async (_req, res) => {
       prisma.depositRequest.count({ where: { status: 'pending' } }),
       prisma.user.count({ where: { status: 'pending_deposit' } }),
       prisma.signalHistory.count(),
+      prisma.giveawayEntry.count(),
       prisma.user.count({ where: { isInvited: true, isBanned: false } }),
       prisma.user.count({
         where: {
@@ -111,6 +112,7 @@ router.get('/analytics', async (_req, res) => {
     pendingDeposits,
     pendingDepositUsers,
     totalSignals: signals,
+    giveawayEntries,
     invited,
     pendingInvite,
   });
@@ -259,6 +261,58 @@ router.post('/deposit-requests/:id/reject', async (req, res) => {
   });
   await prisma.user.update({ where: { id: request.userId }, data: { status: 'registered' } });
   res.json(request);
+});
+
+router.post('/users/:telegramId/verify-id', async (req, res) => {
+  const platformAccountId = String(req.body?.platformAccountId ?? '').trim();
+  if (!/^\d{4,16}$/.test(platformAccountId)) {
+    return res.status(400).json({ error: 'BAD_ID' });
+  }
+  const user = await findUserByTelegramId(req.params.telegramId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (user.isBanned) return res.status(403).json({ error: 'Banned' });
+
+  const events = await prisma.affiliateEvent.findMany({
+    where: { platformAccountId },
+    orderBy: { createdAt: 'desc' },
+  });
+  const strict = !['false', '0', 'no'].includes((process.env.POSTBACK_STRICT ?? 'true').trim().toLowerCase());
+  if (strict && events.length === 0) {
+    return res.status(404).json({ error: 'POSTBACK_MISS' });
+  }
+
+  const taken = await prisma.user.findFirst({
+    where: { platformAccountId, NOT: { id: user.id } },
+  });
+  if (taken) return res.status(409).json({ error: 'ID_TAKEN' });
+
+  const deposit = events.find((event) => event.eventType === 'deposit' && (event.amount ?? 0) > 0);
+  const nextStatus = ['pending_deposit', 'deposited', 'vip', 'registered'].includes(user.status)
+    ? user.status
+    : 'registered';
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      platformAccountId,
+      status: nextStatus,
+      ...(deposit?.amount ? { depositAmount: deposit.amount } : {}),
+    },
+  });
+  log.info('Pocket Option ID verified', { userId: user.id, platformAccountId, events: events.length });
+  res.json({ ...serializeUser(updated), deposited: Boolean(deposit), amount: deposit?.amount ?? null });
+});
+
+router.post('/giveaway/join', async (req, res) => {
+  const telegramId = String(req.body?.telegramId ?? '').trim();
+  if (!/^\d+$/.test(telegramId)) return res.status(400).json({ error: 'telegramId required' });
+  const id = BigInt(telegramId);
+  const existing = await prisma.giveawayEntry.findUnique({ where: { telegramId: id } });
+  if (!existing) {
+    await prisma.giveawayEntry.create({ data: { telegramId: id } });
+  }
+  const total = await prisma.giveawayEntry.count();
+  log.info('Giveaway join', { telegramId, joined: !existing, total });
+  res.json({ joined: !existing, total });
 });
 
 /** Returns telegram IDs for broadcast (all non-banned users with access, or all users). */
