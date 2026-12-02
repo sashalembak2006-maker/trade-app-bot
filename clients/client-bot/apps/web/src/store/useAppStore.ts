@@ -1,11 +1,17 @@
 import { create } from 'zustand';
 import type { Asset, SignalResult, Language, AssetCategory, TradeSettlement, MartingaleMultiplier, SignalStatus } from '../types';
+import type { UserProfile, AccessStatus, MarketDataStatus } from '../services/api';
 
 function isPlausiblePrice(price: number): boolean {
   return Number.isFinite(price) && price > 0 && price < 1_000_000;
 }
-import type { UserProfile, AccessStatus, MarketDataStatus } from '../services/api';
 
+function clubPayout(symbol: string, category: string, payout: number): number {
+  const name = symbol.toUpperCase();
+  if (/BTC|ETH|GOLD|XAU|XAG|OIL/.test(name) || category === 'crypto' || category === 'commodities') return payout;
+  if (category === 'forex' || category === 'forex_otc' || name.includes('/')) return 92;
+  return payout;
+}
 export type SignalPhase = 'idle' | 'loading' | 'result' | 'settling' | 'mark' | 'settled';
 
 interface AppState {
@@ -101,6 +107,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           const change = Number.isFinite(a.change) ? a.change : (prev?.change ?? 0);
           return {
             ...a,
+            payout: clubPayout(a.symbol, a.category, a.payout),
             price: price ?? lastKnownPrice,
             lastKnownPrice: lastKnownPrice ?? price,
             change,
@@ -113,12 +120,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     const pct = Number.isFinite(change) ? Math.round(change * 100) / 100 : 0;
     const pricePatch = price != null && isPlausiblePrice(price) ? { price } : {};
     const applyPatch = (a: Asset) =>
-      a.symbol === symbol ? { ...a, payout, change: pct, ...pricePatch } : a;
+      a.symbol === symbol ? { ...a, payout: clubPayout(symbol, a.category, payout), change: pct, ...pricePatch } : a;
     return set({
       assets: get().assets.map(applyPatch),
       selectedAsset:
         get().selectedAsset?.symbol === symbol
-          ? { ...get().selectedAsset!, payout, change: pct, ...pricePatch }
+          ? { ...get().selectedAsset!, payout: clubPayout(symbol, get().selectedAsset!.category, payout), change: pct, ...pricePatch }
           : get().selectedAsset,
       signalCurrentPrice:
         price != null &&

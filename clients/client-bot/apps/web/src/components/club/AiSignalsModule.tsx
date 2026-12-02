@@ -110,21 +110,11 @@ function pulseLast(bars: CandleBar[], price: number): CandleBar[] {
 }
 
 function dealStrength(report: ChartVisionReport): number {
-  const bars = report.bars;
-  let boost = 0;
-  if (bars.length >= 9) {
-    const early = bars[Math.floor(bars.length * 0.15)]?.close ?? 0;
-    const mid = bars[Math.floor(bars.length * 0.5)]?.close ?? 0;
-    const last = bars[bars.length - 1]?.close ?? 0;
-    if (Math.abs(last - mid) > 0.08 && Math.abs(mid - early) > 0.05) boost = 24;
-    else if (Math.abs(last - mid) > 0.05) boost = 10;
-  }
-  const raw = (report.strength ?? 0) + boost;
-  if ((report.weak && boost === 0) || raw < 50) return 55;
-  if (raw < 60) return 60;
-  if (raw < 70) return 65;
-  if (raw < 78) return 75;
-  return 80;
+  const raw = report.strength ?? 60;
+  if (raw >= 74) return 78;
+  if (raw >= 68) return 72;
+  if (raw >= 63) return 65;
+  return 60;
 }
 
 function isChartImage(file: File): boolean {
@@ -371,7 +361,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
       if (!preview) throw new Error('photo');
       const image = await loadImage(preview);
       const [next] = await Promise.all([
-        analyzeImageElement(image, image.naturalWidth, image.naturalHeight, 28),
+        analyzeImageElement(image, image.naturalWidth, image.naturalHeight, 72),
         new Promise((resolve) => window.setTimeout(resolve, waitMs)),
       ]);
       setProgress(100);
@@ -593,7 +583,6 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   <p className="text-[10px] tracking-[0.28em] text-[#00E58A]">{STAGES[stage]?.kicker ?? scanTitle}</p>
                   <p className="font-sharp mt-1 text-2xl tracking-wide text-[#F5F7F6]">{STAGES[stage]?.title}</p>
                 </div>
-                <p className="font-sharp text-4xl leading-none text-[#00E58A]">{progress}</p>
               </div>
               <div className="mt-3 h-[2px] bg-white/10">
                 <motion.div className="h-full bg-[#00E58A]" animate={{ width: `${progress}%` }} />

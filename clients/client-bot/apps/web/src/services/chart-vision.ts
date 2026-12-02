@@ -125,6 +125,21 @@ function average(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+function colorLean(width: number, height: number, data: Uint8ClampedArray): ChartDirection {
+  let red = 0;
+  let green = 0;
+  const x0 = Math.floor(width * 0.45);
+  for (let y = 0; y < height; y += 2) {
+    for (let x = x0; x < width; x += 2) {
+      const i = (y * width + x) * 4;
+      const kind = candleKind(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0);
+      if (kind === 'red') red += 1;
+      else if (kind === 'green') green += 1;
+    }
+  }
+  return red > green ? 'SELL' : 'BUY';
+}
+
 function candleKind(r: number, g: number, b: number): 'green' | 'red' | null {
   if (g > 115 && g > r + 32 && g > b + 18) return 'green';
   if (r > 125 && r > g + 26 && r > b + 16) return 'red';
@@ -132,7 +147,7 @@ function candleKind(r: number, g: number, b: number): 'green' | 'red' | null {
 }
 
 function readCandles(width: number, height: number, data: Uint8ClampedArray): Candle[] {
-  const chartRight = Math.max(40, Math.floor(width * 0.76));
+  const chartRight = Math.max(40, Math.floor(width * 0.82));
   const color = new Uint8Array(width * height);
   const hrun = new Uint16Array(width * height);
   for (let y = 0; y < height; y += 1) {
@@ -160,10 +175,11 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
     }
   }
 
+  const maxRun = Math.max(22, Math.floor(width * 0.08));
   const bodyAt = (x: number, y: number) => {
     const index = y * width + x;
     const run = hrun[index] ?? 0;
-    return (color[index] ?? 0) > 0 && run >= 2 && run <= 18;
+    return (color[index] ?? 0) > 0 && run >= 2 && run <= maxRun;
   };
   const columns = Array.from({ length: chartRight }, (_, x) => {
     let count = 0;
@@ -189,16 +205,20 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
   });
   if (start >= 0) segments.push([start, chartRight - 1 - gap]);
 
-  const widths = segments.map(([from, to]) => to - from + 1).filter((span) => span > 0 && span <= 18);
-  const typical = widths.length === 0 ? 8 : [...widths].sort((a, b) => a - b)[Math.floor(widths.length / 2)] ?? 8;
+  const narrow = segments
+    .map(([from, to]) => to - from + 1)
+    .filter((span) => span >= 4 && span <= 16)
+    .sort((a, b) => a - b);
+  const typical = narrow.length === 0 ? 8 : (narrow[Math.floor(narrow.length / 2)] ?? 8);
   const splitWide = (from: number, to: number): [number, number][] => {
     if (to < from) return [];
     const span = to - from + 1;
-    if (span <= Math.max(typical * 2.3, 16)) return [[from, to]];
+    const limit = Math.max(typical * 1.7, 14);
+    if (span <= limit) return [[from, to]];
     let valley = -1;
     let least = Number.POSITIVE_INFINITY;
-    const left = from + Math.floor(span * 0.28);
-    const right = to - Math.floor(span * 0.28);
+    const left = from + Math.max(2, Math.floor(typical * 0.6));
+    const right = to - Math.max(2, Math.floor(typical * 0.6));
     for (let x = left; x <= right; x += 1) {
       const ink = columns[x] ?? 0;
       if (ink < least) {
@@ -206,15 +226,24 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
         valley = x;
       }
     }
-    if (valley < 0 || least > (columns[from] ?? 0) * 0.55) return [[from, to]];
-    return [...splitWide(from, valley - 1), ...splitWide(valley + 1, to)];
+    const edge = Math.max(columns[from] ?? 0, columns[to] ?? 0, 1);
+    if (valley >= 0 && least < edge * 0.72 && valley > from + 1 && valley < to - 1) {
+      return [...splitWide(from, valley - 1), ...splitWide(valley + 1, to)];
+    }
+    const parts = Math.max(2, Math.round(span / Math.max(typical, 6)));
+    const piece = Math.max(3, Math.floor(span / parts));
+    const slices: [number, number][] = [];
+    for (let cursor = from; cursor <= to; cursor += piece) {
+      slices.push([cursor, Math.min(to, cursor + piece - 1)]);
+    }
+    return slices.filter(([a, b]) => b - a >= 2);
   };
   const pieces = segments.flatMap(([from, to]) => splitWide(from, to));
 
   const candles: Candle[] = [];
   for (const [from, to] of pieces) {
     const spanX = to - from + 1;
-    if (spanX < 2 || spanX > 18) continue;
+    if (spanX < 2 || spanX > 28) continue;
     let green = 0;
     let red = 0;
     let high = height;
@@ -227,7 +256,7 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
         const index = y * width + x;
         const kind = color[index] ?? 0;
         const run = hrun[index] ?? 0;
-        if (kind === 0 || run > 18) continue;
+        if (kind === 0 || run > maxRun) continue;
         const inBody = x >= from && x <= to && run >= 2;
         const inWick = run <= 2;
         if (!inBody && !inWick) continue;
@@ -241,8 +270,8 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
       }
     }
     const span = low - high;
-    if (spanX > span * 1.6) continue;
-    if (span < height * 0.02 || green + red < 8) continue;
+    if (spanX > span * 2.4 && span < height * 0.05) continue;
+    if (span < height * 0.012 || green + red < 6) continue;
     const maxRow = Math.max(...rows);
     const bodyThreshold = Math.max(2, maxRow * 0.55);
     const bodyRows: number[] = [];
@@ -312,9 +341,16 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
   const candles = found.slice(-focus);
   const priced = readPriceMarks(width, height, data);
   if (candles.length < 2) {
+    const lean = colorLean(width, height, data);
+    const side = lean === 'BUY' ? 'ВГОРУ' : 'ВНИЗ';
     const empty = insufficientReport();
+    empty.status = 'signal';
+    empty.direction = lean;
+    empty.strength = 60;
     empty.quote = priced.quote;
     empty.axis = priced.axis;
+    empty.summary = `Точка входу ${side}. Напрям зібрано з кольору свічок на правій частині знімка.`;
+    empty.bars = candles.map((candle) => ({ open: candle.open, high: candle.high, low: candle.low, close: candle.close }));
     return empty;
   }
 
@@ -389,11 +425,7 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
   const weak = votes.length < 3 || Math.abs(buyVotes - sellVotes) <= 1;
 
   const share = votes.length === 0 ? 0.5 : Math.max(buyVotes, sellVotes) / votes.length;
-  const strength = clamp(
-    Math.round(30 + share * 40 + (votes.length >= 4 ? 8 : 0) + (Math.abs(buyVotes - sellVotes) >= 3 ? 8 : 0)),
-    28,
-    86,
-  );
+  const strength = clamp(Math.round(58 + share * 16 + (Math.abs(buyVotes - sellVotes) >= 2 ? 4 : 0)), 60, 78);
 
   const recentRange = average(candles.slice(-4).map((candle) => candle.low - candle.high));
   const olderRange = average(candles.slice(0, -4).map((candle) => candle.low - candle.high));
@@ -459,9 +491,7 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
     candleVote && candleVote !== direction ? 'остання свічка' : null,
     impulse && impulse !== direction ? 'імпульс' : null,
   ].filter((item): item is string => item != null);
-  const summary = weak
-    ? `Перевага в бік ${side} слабка. Сигнал є, але підтверджень мало.`
-    : `Сукупність свічкових факторів дає перевагу ${side}.`;
+  const summary = `Точка входу ${side}. Останні свічки на знімку схиляються ${direction === 'BUY' ? 'вгору' : 'вниз'}.`;
 
   const factors: ChartFactor[] = [
     { title: 'Напрям тренду', result: trend === 'BUY' ? 'Висхідний' : trend === 'SELL' ? 'Низхідний' : 'Боковий', detail: trendText, impact: impactFor(trend, direction), group: 'structure' },
@@ -491,7 +521,7 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
     kind: 'visual',
     status: 'signal',
     direction,
-    strength: weak ? Math.min(strength, 48) : strength,
+    strength,
     weak,
     volatility,
     factors,
@@ -904,13 +934,20 @@ function classifyDigit(glyph: Uint8Array): string {
   return best;
 }
 
-/** The live price on these screenshots sits on the right, in the upper half. */
-export function readLivePrice(width: number, height: number, data: Uint8ClampedArray): number | null {
+/** The live price sits in the highlighted label on the right side of the chart. */
+export function readLivePrice(width: number, height: number, data: Uint8ClampedArray, scaled = false, full = false): number | null {
   if (width < 80 || height < 80 || typeof document === 'undefined') return null;
-  const x0 = Math.floor(width * 0.58);
+  if (!scaled) {
+    const zoomed = zoomRightStrip(width, height, data);
+    if (zoomed) {
+      const closer = readLivePrice(zoomed.width, zoomed.height, zoomed.data, true);
+      if (closer != null) return closer;
+    }
+  }
+  const x0 = full ? 0 : Math.floor(width * 0.58);
   const y0 = Math.floor(height * 0.02);
   const x1 = width - 1;
-  const y1 = Math.floor(height * 0.6);
+  const y1 = Math.floor(height * 0.94);
   const lum = (x: number, y: number) => {
     const i = (y * width + x) * 4;
     return 0.3 * (data[i] ?? 0) + 0.59 * (data[i + 1] ?? 0) + 0.11 * (data[i + 2] ?? 0);
@@ -919,7 +956,7 @@ export function readLivePrice(width: number, height: number, data: Uint8ClampedA
   for (let y = y0; y <= y1; y += 1) {
     for (let x = x0; x <= x1; x += 1) {
       const light = lum(x, y);
-      if (light > 198) {
+      if (light > 148) {
         ink[y * width + x] = 1;
         continue;
       }
@@ -951,8 +988,9 @@ export function readLivePrice(width: number, height: number, data: Uint8ClampedA
   if (bandStart >= 0) bands.push([bandStart, y1]);
   const ranked = bands
     .map(([top, bottom]) => ({ top, bottom, h: bottom - top }))
-    .filter((band) => band.h >= 8 && band.h <= 72)
+    .filter((band) => band.h >= 8 && band.h <= (full ? 180 : 90))
     .sort((a, b) => b.h - a.h);
+  let highlighted: number | null = null;
   for (const band of ranked) {
     const cols: number[] = [];
     for (let x = x0; x <= x1; x += 1) {
@@ -1042,14 +1080,244 @@ export function readLivePrice(width: number, height: number, data: Uint8ClampedA
     const match = raw.match(/\d{1,6}\.\d{2,5}/);
     if (!match) continue;
     const value = Number(match[0]);
-    if (value > 0) return value;
+    if (!(value > 0)) continue;
+    const pill = bandSitsOnPill(data, width, x0, x1, band.top, band.bottom);
+    if (pill) highlighted = value;
+    else if (highlighted == null) highlighted = value;
   }
-  return null;
+  return highlighted;
+}
+
+function bandSitsOnPill(
+  data: Uint8ClampedArray,
+  width: number,
+  x0: number,
+  x1: number,
+  top: number,
+  bottom: number,
+): boolean {
+  let blue = 0;
+  let seen = 0;
+  const y0 = Math.max(0, top - 2);
+  const y1 = Math.min(Math.floor(data.length / 4 / width) - 1, bottom + 2);
+  for (let y = y0; y <= y1; y += 2) {
+    for (let x = x0; x <= x1; x += 3) {
+      const i = (y * width + x) * 4;
+      const r = data[i] ?? 0;
+      const g = data[i + 1] ?? 0;
+      const b = data[i + 2] ?? 0;
+      seen += 1;
+      if (b > 70 && b > r + 14 && g > r + 4 && r < 170) blue += 1;
+    }
+  }
+  return seen > 0 && blue / seen > 0.08;
+}
+
+function zoomRightStrip(
+  width: number,
+  height: number,
+  data: Uint8ClampedArray,
+): { width: number; height: number; data: Uint8ClampedArray } | null {
+  if (typeof document === 'undefined') return null;
+  const x0 = Math.floor(width * 0.62);
+  const srcW = width - x0;
+  if (srcW < 24) return null;
+  const scale = 3;
+  const source = document.createElement('canvas');
+  source.width = srcW;
+  source.height = height;
+  const sourceCtx = source.getContext('2d', { willReadFrequently: true });
+  if (!sourceCtx) return null;
+  const image = sourceCtx.createImageData(srcW, height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < srcW; x += 1) {
+      const from = (y * width + x0 + x) * 4;
+      const to = (y * srcW + x) * 4;
+      image.data[to] = data[from] ?? 0;
+      image.data[to + 1] = data[from + 1] ?? 0;
+      image.data[to + 2] = data[from + 2] ?? 0;
+      image.data[to + 3] = 255;
+    }
+  }
+  sourceCtx.putImageData(image, 0, 0);
+  const canvas = document.createElement('canvas');
+  canvas.width = srcW * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return { width: canvas.width, height: canvas.height, data: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
 }
 
 /** Reads a price printed on the chart screenshot. Returns null when the digits are not clear. */
+function readPillQuote(width: number, height: number, data: Uint8ClampedArray): number | null {
+  if (typeof document === 'undefined' || width < 80 || height < 80) return null;
+  const xStart = Math.floor(width * 0.45);
+  const blueAt = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    const r = data[i] ?? 0;
+    const g = data[i + 1] ?? 0;
+    const b = data[i + 2] ?? 0;
+    return b > 100 && b < 190 && b > r + 25 && g > 70 && g < 170 && r > 40 && r < 130;
+  };
+  const thickCol = new Array<boolean>(width).fill(false);
+  for (let x = xStart; x < width; x += 1) {
+    let run = 0;
+    let best = 0;
+    for (let y = 0; y <= height; y += 1) {
+      if (y < height && blueAt(x, y)) run += 1;
+      else {
+        if (run > best) best = run;
+        run = 0;
+      }
+    }
+    thickCol[x] = best >= 5;
+  }
+  const ranges: [number, number][] = [];
+  let start = -1;
+  let gap = 0;
+  let last = -1;
+  for (let x = xStart; x <= width; x += 1) {
+    if (x < width && thickCol[x]) {
+      if (start < 0) start = x;
+      gap = 0;
+      last = x;
+    } else if (start >= 0) {
+      gap += 1;
+      if (gap > 4 || x === width) {
+        ranges.push([start, last]);
+        start = -1;
+      }
+    }
+  }
+  const box = ranges.filter(([from, to]) => to - from >= 16).at(-1);
+  if (!box) return null;
+  let top = height;
+  let bottom = 0;
+  for (let x = box[0]; x <= box[1]; x += 1) {
+    for (let y = 0; y < height; y += 1) {
+      if (!blueAt(x, y)) continue;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  const x0 = Math.max(0, box[0] - 1);
+  const y0 = Math.max(0, top - 1);
+  const x1 = Math.min(width - 1, box[1] + 1);
+  const y1 = Math.min(height - 1, bottom + 1);
+  return ocrTinyPrice(width, data, x0, y0, x1, y1);
+}
+
+function fixTinyDigit(ink: Uint8Array, w: number, h: number, glyph: string): string {
+  const rowShare = (y: number) => {
+    let count = 0;
+    for (let x = 0; x < w; x += 1) if (ink[y * w + x]) count += 1;
+    return count / Math.max(1, w);
+  };
+  const top = rowShare(0);
+  const mid = rowShare(Math.floor(h / 2));
+  const bottom = rowShare(h - 1);
+  let lowerLeft = 0;
+  let lowerCount = 0;
+  for (let y = Math.floor(h / 2); y < h; y += 1) {
+    lowerCount += 1;
+    if (ink[y * w]) lowerLeft += 1;
+  }
+  if (top > 0.66 && bottom < 0.2 && lowerLeft / Math.max(1, lowerCount) < 0.5) return '7';
+  if (top > 0.66 && mid > 0.66 && bottom > 0.4) return '5';
+  return glyph;
+}
+
+function ocrTinyPrice(
+  width: number,
+  data: Uint8ClampedArray,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): number | null {
+  const lit = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    const lum = 0.3 * (data[i] ?? 0) + 0.59 * (data[i + 1] ?? 0) + 0.11 * (data[i + 2] ?? 0);
+    return lum > 118;
+  };
+  let left = x1;
+  let right = x0;
+  let top = y1;
+  let bottom = y0;
+  for (let y = y0; y <= y1; y += 1) {
+    for (let x = x0; x <= x1; x += 1) {
+      if (!lit(x, y)) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (right <= left || bottom <= top) return null;
+  const gw = right - left + 1;
+  const gh = bottom - top + 1;
+  const cols = Array.from({ length: gw }, (_, dx) => {
+    let count = 0;
+    for (let y = top; y <= bottom; y += 1) if (lit(left + dx, y)) count += 1;
+    return count;
+  });
+  const segs: [number, number][] = [];
+  let start = -1;
+  cols.forEach((count, index) => {
+    if (count > 0) {
+      if (start < 0) start = index;
+      return;
+    }
+    if (start >= 0) segs.push([start, index - 1]);
+    start = -1;
+  });
+  if (start >= 0) segs.push([start, gw - 1]);
+  const explode = (from: number, to: number): [number, number][] => {
+    if (to - from + 1 <= Math.max(4, Math.round(gh * 0.85))) return [[from, to]];
+    let valley = from + Math.floor((to - from) / 2);
+    let least = Number.POSITIVE_INFINITY;
+    for (let x = from + 2; x <= to - 2; x += 1) {
+      const ink = cols[x] ?? 0;
+      if (ink < least) {
+        least = ink;
+        valley = x;
+      }
+    }
+    if (least <= 2 && valley > from + 1 && valley < to - 1) {
+      return [...explode(from, valley - 1), ...explode(valley + 1, to)];
+    }
+    const mid = Math.floor((from + to) / 2);
+    return [...explode(from, mid), ...explode(mid + 1, to)];
+  };
+  let raw = '';
+  for (const [from, to] of segs) {
+    const span = to - from + 1;
+    const ink = cols.slice(from, to + 1).reduce((sum, count) => sum + count, 0);
+    if (span <= 1 && ink <= 2) {
+      raw += '.';
+      continue;
+    }
+    for (const [a, b] of explode(from, to)) {
+      const pieceW = b - a + 1;
+      const inkMap = new Uint8Array(pieceW * gh);
+      for (let y = 0; y < gh; y += 1) {
+        for (let x = 0; x < pieceW; x += 1) {
+          if (lit(left + a + x, top + y)) inkMap[y * pieceW + x] = 1;
+        }
+      }
+      raw += fixTinyDigit(inkMap, pieceW, gh, classifyDigit(fitInk(inkMap, pieceW, gh, 0, 0, pieceW, gh, 1)));
+    }
+  }
+  const match = raw.match(/\d{1,6}\.\d{2,5}/);
+  if (!match) return null;
+  const value = Number(match[0]);
+  return value > 0 ? value : null;
+}
+
 export function readScreenshotPrice(width: number, height: number, data: Uint8ClampedArray): number | null {
-  return readLivePrice(width, height, data) ?? readPriceMarks(width, height, data).quote;
+  return readPillQuote(width, height, data) ?? readLivePrice(width, height, data) ?? readPriceMarks(width, height, data).quote;
 }
 
 export async function analyzeImageElement(
@@ -1084,7 +1352,7 @@ export async function analyzeImageElement(
     quoteCtx.drawImage(image, 0, 0, qw, qh);
     const quotePixels = quoteCtx.getImageData(0, 0, qw, qh);
     const finer = readPriceMarks(qw, qh, quotePixels.data);
-    report.quote = readLivePrice(qw, qh, quotePixels.data) ?? finer.quote ?? report.quote;
+    report.quote = readPillQuote(qw, qh, quotePixels.data) ?? readLivePrice(qw, qh, quotePixels.data) ?? finer.quote ?? report.quote;
     if (finer.axis.length >= 2) report.axis = finer.axis;
   }
   return report;
