@@ -11,7 +11,8 @@ import { ActivesSection } from '../components/sections/ActivesSection';
 import { SignalModal } from '../components/signal/SignalModal';
 import { VipModal } from '../components/vip/VipModal';
 import { HomeDashboard, type ClubTab } from '../components/club/HomeDashboard';
-import { AiSignalsPage, CommunityPage, LearnPage, ProfilePage, SignalsPage, StatsPage } from '../components/club/ClubPages';
+import { CommunityPage, LearnPage, ProfilePage, SignalsPage, StatsPage } from '../components/club/ClubPages';
+import { AiSignalsModule } from '../components/club/AiSignalsModule';
 import { useAppStore } from '../store/useAppStore';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { api } from '../services/api';
@@ -211,7 +212,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
             </motion.div>
           )}
           {tab === 'signals' && <SignalsPage journal={journal} onMarket={() => setTab('market')} />}
-          {tab === 'ai' && <AiSignalsPage />}
+          {tab === 'ai' && <AiSignalsModule assets={assets} onBack={() => setTab('home')} />}
           {tab === 'stats' && <StatsPage journal={journal} />}
           {tab === 'learn' && <LearnPage />}
           {tab === 'community' && <CommunityPage />}

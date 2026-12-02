@@ -43,21 +43,6 @@ export function SignalsPage({ journal, onMarket }: { journal: ClubTrade[]; onMar
   );
 }
 
-export function AiSignalsPage() {
-  return (
-    <div className="space-y-3">
-      <h2 className="font-serif text-2xl text-[#F5F7F6]">AI Сигнали</h2>
-      <p className="text-xs leading-relaxed text-[#84958F]">
-        Окремий модуль для ідей з точкою входу, стопом і метою. Стрічка рішень ще не підключена, тому карток тут немає.
-      </p>
-      <div className="rounded-3xl border border-[#00E58A]/25 bg-[#06140F] px-4 py-8 text-center">
-        <p className="text-sm text-[#F5F7F6]">Немає AI-сигналів</p>
-        <p className="mt-2 text-[11px] text-[#84958F]">Коли з’явиться джерело рішень, вони стануть у цьому списку зі статусами ACTIVE, WATCH, COMPLETED і CANCELLED.</p>
-      </div>
-    </div>
-  );
-}
-
 export function StatsPage({ journal }: { journal: ClubTrade[] }) {
   const stats = clubJournalStats(journal);
   return (
