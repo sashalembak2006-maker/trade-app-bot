@@ -315,7 +315,8 @@ bot.callbackQuery('menu:check_sub', async (ctx) => {
 
 bot.callbackQuery('menu:instruction', async (ctx) => {
   const from = ctx.from;
-  const lang = langOf(null, from?.id ?? 0);
+  const user = from ? await syncUser(from.id, from).catch(() => null) : null;
+  const lang = langOf(user, from?.id ?? 0);
   const text = copy(lang);
   await ctx.answerCallbackQuery();
   await ctx.reply(text.instruction(process.env.MIN_DEPOSIT_AMOUNT ?? '100'), {
@@ -325,7 +326,9 @@ bot.callbackQuery('menu:instruction', async (ctx) => {
 });
 
 bot.callbackQuery('menu:language', async (ctx) => {
-  const lang = langOf(null, ctx.from?.id ?? 0);
+  const from = ctx.from;
+  const user = from ? await syncUser(from.id, from).catch(() => null) : null;
+  const lang = langOf(user, from?.id ?? 0);
   await ctx.answerCallbackQuery();
   await ctx.reply(copy(lang).languageTitle, { parse_mode: 'Markdown', reply_markup: languageKeyboard() });
 });
