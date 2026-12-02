@@ -18,7 +18,6 @@ router.get('/health', (_req, res) => {
     status: 'ok',
     app: 'PRIME TRADE BOT',
     appVersion: process.env.APP_VERSION ?? 'dev',
-    release: 'onboarding-channel',
     market: getMarketStatus(),
     bridge: getBridgeMonitorSnapshot(),
   });
