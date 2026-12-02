@@ -4,6 +4,7 @@ import { log } from '../logger.js';
 import { serializeUser } from '../middleware/access.js';
 import { getMarketStatus } from '../market.js';
 import { getCollectorStatus } from '../services/collector-status.js';
+import { depositTotal, recordDepositTotal } from '../services/deposit-access.js';
 
 const router = Router();
 
@@ -286,20 +287,49 @@ router.post('/users/:telegramId/verify-id', async (req, res) => {
   });
   if (taken) return res.status(409).json({ error: 'ID_TAKEN' });
 
-  const deposit = events.find((event) => event.eventType === 'deposit' && (event.amount ?? 0) > 0);
-  const nextStatus = ['pending_deposit', 'deposited', 'vip', 'registered'].includes(user.status)
-    ? user.status
-    : 'registered';
-  const updated = await prisma.user.update({
+  const total = await depositTotal(platformAccountId);
+  const linked = await prisma.user.update({
     where: { id: user.id },
     data: {
       platformAccountId,
-      status: nextStatus,
-      ...(deposit?.amount ? { depositAmount: deposit.amount } : {}),
+      status: user.status === 'deposited' || user.status === 'vip' ? user.status : 'registered',
     },
   });
-  log.info('Pocket Option ID verified', { userId: user.id, platformAccountId, events: events.length });
-  res.json({ ...serializeUser(updated), deposited: Boolean(deposit), amount: deposit?.amount ?? null });
+  const result = await recordDepositTotal(linked, total);
+  log.info('Pocket Option ID verified', {
+    userId: user.id,
+    platformAccountId,
+    events: events.length,
+    deposit: result.user.depositAmount,
+    status: result.user.status,
+  });
+  const deposited = result.user.status === 'deposited' || result.user.status === 'vip';
+  res.json({ ...serializeUser(result.user), deposited, amount: result.user.depositAmount });
+});
+
+router.post('/users/:telegramId/check-deposit', async (req, res) => {
+  const user = await findUserByTelegramId(req.params.telegramId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (user.isBanned) return res.status(403).json({ error: 'Banned' });
+  if (!user.platformAccountId) return res.status(400).json({ error: 'NOT_REGISTERED' });
+
+  const total = await depositTotal(user.platformAccountId);
+  const result = await recordDepositTotal(user, total);
+  const activated = result.user.status === 'deposited' || result.user.status === 'vip';
+  log.info('Deposit check', {
+    userId: user.id,
+    platformAccountId: user.platformAccountId,
+    amount: result.user.depositAmount,
+    activated,
+    opened: result.opened,
+  });
+  res.json({
+    activated,
+    opened: result.opened,
+    amount: result.user.depositAmount,
+    status: result.user.status,
+    vip: result.user.isVip,
+  });
 });
 
 router.post('/giveaway/join', async (req, res) => {

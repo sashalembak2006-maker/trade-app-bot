@@ -20,7 +20,11 @@ export type BotCopy = {
   registerBtn: string;
   registeredBtn: string;
   activation: string;
-  depositStep: (minDeposit: string) => string;
+  depositStep: (input: { min: string; recommended: string; vip: string; credited: string }) => string;
+  topUpBtn: string;
+  checkDepositBtn: string;
+  depositWaiting: (credited: string, min: string) => string;
+  depositReady: string;
   checkIdBtn: string;
   questionBtn: string;
   giveawayBtn: string;
@@ -86,12 +90,27 @@ const uk: BotCopy = {
     '3.  Надішліть сюди ID нового акаунта.\n\n' +
     'Старий акаунт не підійде. Потрібен новий, створений саме з цього посилання.\n' +
     'Поки ID не підтверджено, цей крок лишається відкритим. Далі буде депозит.',
-  depositStep: (min) =>
-    '◆  Крок 2  ·  Депозит\n\n' +
-    'ID прийнято. Акаунт прив’язано до вашого Telegram.\n\n' +
-    `Поповніть Pocket Option. Мінімум $${min}.\n` +
-    'Коли платіж буде підтверджено, відкриється термінал клубу.\n\n' +
-    'Кнопка нижче веде на депозит.',
+  depositStep: ({ min, recommended, vip, credited }) =>
+    'Крок 02 · Capital Activation\n\n' +
+    'ID верифіковано. Залишилось поповнення для доступу до терміналу.\n\n' +
+    'Базовий доступ\n' +
+    `► Мінімум: $${min}\n` +
+    `► Рекомендовано: $${recommended}\n` +
+    `► Зараховано: $${credited}\n\n` +
+    'VIP STATUS\n' +
+    `► VIP від сумарного депозиту $${vip}\n` +
+    `► Одним поповненням: $${vip} без бонусів\n` +
+    '► Без промокоду — інакше VIP може не активуватися\n' +
+    '► VIP-сигнали: 10 пар OTC (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, до 3 перекриттів\n\n' +
+    'Після депозиту доступ активується автоматично (1–2 хв). Кнопка «Перевірити депозит» — якщо статус затримується.',
+  topUpBtn: 'ПОПОВНИТИ БАЛАНС',
+  checkDepositBtn: 'ПЕРЕВІРИТИ ДЕПОЗИТ',
+  depositWaiting: (credited, min) =>
+    'Депозит ще не зараховано.\n\n' +
+    `Зараховано: $${credited}\n` +
+    `Мінімум: $${min}\n\n` +
+    'Поповнення зазвичай доходить за 1–2 хвилини. Після цього натисніть «Перевірити депозит» ще раз.',
+  depositReady: 'Депозит підтверджено. Термінал відкрито.',
   checkIdBtn: 'Перевірити ID',
   questionBtn: '💬 Поставити запитання',
   giveawayBtn: '🎁 УЧАСТВУВАТИ В РОЗІГРАШІ',
@@ -170,12 +189,27 @@ const ru: BotCopy = {
     '3.  Пришлите сюда ID нового аккаунта.\n\n' +
     'Старый аккаунт не подойдёт. Нужен новый, созданный именно по этой ссылке.\n' +
     'Пока ID не подтверждён, этот шаг остаётся открытым. Дальше будет депозит.',
-  depositStep: (min) =>
-    '◆  Шаг 2  ·  Депозит\n\n' +
-    'ID принят. Аккаунт привязан к вашему Telegram.\n\n' +
-    `Пополните Pocket Option. Минимум $${min}.\n` +
-    'Когда платёж подтвердят, откроется терминал клуба.\n\n' +
-    'Кнопка ниже ведёт на депозит.',
+  depositStep: ({ min, recommended, vip, credited }) =>
+    'Шаг 02 · Capital Activation\n\n' +
+    'ID верифицирован. Осталось пополнение для доступа к терминалу.\n\n' +
+    'Базовый доступ\n' +
+    `► Минимум: $${min}\n` +
+    `► Рекомендовано: $${recommended}\n` +
+    `► Зачислено: $${credited}\n\n` +
+    'VIP STATUS\n' +
+    `► VIP от суммарного депозита $${vip}\n` +
+    `► Одним пополнением: $${vip} без бонусов\n` +
+    '► Без промокода — иначе VIP может не активироваться\n' +
+    '► VIP-сигналы: 10 пар OTC (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, до 3 перекрытий\n\n' +
+    'После депозита доступ открывается автоматически (1–2 мин). Кнопка «Проверить депозит» — если статус задерживается.',
+  topUpBtn: 'ПОПОЛНИТЬ БАЛАНС',
+  checkDepositBtn: 'ПРОВЕРИТЬ ДЕПОЗИТ',
+  depositWaiting: (credited, min) =>
+    'Депозит ещё не зачислен.\n\n' +
+    `Зачислено: $${credited}\n` +
+    `Минимум: $${min}\n\n` +
+    'Пополнение обычно доходит за 1–2 минуты. После этого нажмите «Проверить депозит» ещё раз.',
+  depositReady: 'Депозит подтверждён. Терминал открыт.',
   checkIdBtn: 'Проверить ID',
   questionBtn: '💬 Задать вопрос',
   giveawayBtn: '🎁 УЧАСТВОВАТЬ В РОЗЫГРЫШЕ',
@@ -251,12 +285,27 @@ const en: BotCopy = {
     '3.  Send the ID of that new account here.\n\n' +
     'An older account will not do. It has to be a new one, opened from this link.\n' +
     'This step stays open until the ID is confirmed. The deposit comes next.',
-  depositStep: (min) =>
-    '◆  Step 2  ·  Deposit\n\n' +
-    'The ID is confirmed. The account is linked to your Telegram.\n\n' +
-    `Fund Pocket Option. Minimum $${min}.\n` +
-    'When the payment is confirmed, the club terminal opens.\n\n' +
-    'The button below opens the deposit.',
+  depositStep: ({ min, recommended, vip, credited }) =>
+    'Step 02 · Capital Activation\n\n' +
+    'ID verified. A deposit is still required to open the terminal.\n\n' +
+    'Basic access\n' +
+    `► Minimum: $${min}\n` +
+    `► Recommended: $${recommended}\n` +
+    `► Credited: $${credited}\n\n` +
+    'VIP STATUS\n' +
+    `► VIP from a total deposit of $${vip}\n` +
+    `► One payment: $${vip} with no bonus\n` +
+    '► No promo code — otherwise VIP may not activate\n' +
+    '► VIP signals: 10 OTC pairs (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, up to 3 overlaps\n\n' +
+    'After the deposit, access opens automatically (1–2 min). Use “Check deposit” if the status is late.',
+  topUpBtn: 'TOP UP BALANCE',
+  checkDepositBtn: 'CHECK DEPOSIT',
+  depositWaiting: (credited, min) =>
+    'The deposit is not credited yet.\n\n' +
+    `Credited: $${credited}\n` +
+    `Minimum: $${min}\n\n` +
+    'A payment usually arrives in 1–2 minutes. Then tap “Check deposit” again.',
+  depositReady: 'Deposit confirmed. The terminal is open.',
   checkIdBtn: 'Check ID',
   questionBtn: '💬 Ask a question',
   giveawayBtn: '🎁 JOIN THE GIVEAWAY',
@@ -332,12 +381,27 @@ const hi: BotCopy = {
     '3.  उस नए खाते का ID यहाँ भेजें।\n\n' +
     'पुराना खाता काम नहीं करेगा। खाता इसी लिंक से नया बना हो।\n' +
     'ID पुष्टि होने तक यह चरण खुला रहता है। इसके बाद जमा है।',
-  depositStep: (min) =>
-    '◆  चरण 2  ·  जमा\n\n' +
-    'ID पुष्टि हो गया। खाता आपके Telegram से जुड़ गया।\n\n' +
-    `Pocket Option में जमा करें। न्यूनतम $${min}।\n` +
-    'भुगतान की पुष्टि के बाद क्लब का टर्मिनल खुलेगा।\n\n' +
-    'नीचे की बटन जमा पर ले जाती है।',
+  depositStep: ({ min, recommended, vip, credited }) =>
+    'चरण 02 · Capital Activation\n\n' +
+    'ID पुष्टि हो गया। टर्मिनल खोलने के लिए जमा बाकी है।\n\n' +
+    'बेसिक पहुँच\n' +
+    `► न्यूनतम: $${min}\n` +
+    `► सुझाव: $${recommended}\n` +
+    `► जमा हुआ: $${credited}\n\n` +
+    'VIP STATUS\n' +
+    `► VIP कुल जमा $${vip} से\n` +
+    `► एक भुगतान: $${vip}, बिना बोनस\n` +
+    '► बिना प्रोमो कोड — वरना VIP सक्रिय नहीं हो सकता\n' +
+    '► VIP सिग्नल: 10 OTC जोड़े (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, अधिकतम 3 ओवरलैप\n\n' +
+    'जमा के बाद पहुँच अपने आप खुलती है (1–2 मिनट)। स्थिति देर से आए तो «जमा जाँचें» दबाएँ।',
+  topUpBtn: 'बैलेंस जोड़ें',
+  checkDepositBtn: 'जमा जाँचें',
+  depositWaiting: (credited, min) =>
+    'जमा अभी नहीं पहुँची।\n\n' +
+    `जमा हुआ: $${credited}\n` +
+    `न्यूनतम: $${min}\n\n` +
+    'भुगतान आमतौर पर 1–2 मिनट में आता है। फिर «जमा जाँचें» फिर से दबाएँ।',
+  depositReady: 'जमा पुष्टि हो गई। टर्मिनल खुल गया है।',
   checkIdBtn: 'ID जाँचें',
   questionBtn: '💬 प्रश्न पूछें',
   giveawayBtn: '🎁 ड्रॉ में शामिल हों',

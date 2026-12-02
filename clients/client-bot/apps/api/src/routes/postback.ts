@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'crypto';
 import { Router } from 'express';
 import { prisma } from '../db.js';
 import { log } from '../logger.js';
+import { depositTotal, recordDepositTotal } from '../services/deposit-access.js';
+import { notifyDepositOpened } from '../services/notify.js';
 
 const router = Router();
 
@@ -10,6 +12,32 @@ function secretMatches(provided: string, expected: string): boolean {
   const right = Buffer.from(expected);
   if (left.length === 0 || left.length !== right.length) return false;
   return timingSafeEqual(left, right);
+}
+
+function readTraderId(req: { query: Record<string, unknown>; body?: Record<string, unknown> }): string {
+  const values = collectFields(req, ['trader_id', 'traderid', 'trader']);
+  return values.find((value) => /^\d{4,16}$/.test(value)) ?? values[0] ?? '';
+}
+
+function readSum(req: { query: Record<string, unknown>; body?: Record<string, unknown> }): string {
+  const values = collectFields(req, ['sumdep', 'sum_dep', 'amount', 'deposit']);
+  return values.find((value) => Number.isFinite(Number(value))) ?? values[0] ?? '';
+}
+
+function collectFields(
+  req: { query: Record<string, unknown>; body?: Record<string, unknown> },
+  keys: string[],
+): string[] {
+  const wanted = new Set(keys.map((key) => key.toLowerCase()));
+  const values: string[] = [];
+  for (const source of [req.query, req.body ?? {}]) {
+    for (const [key, value] of Object.entries(source)) {
+      if (!wanted.has(key.toLowerCase())) continue;
+      const text = String(value ?? '').trim();
+      if (text) values.push(text);
+    }
+  }
+  return values;
 }
 
 function readField(req: { query: Record<string, unknown>; body?: Record<string, unknown> }, key: string): string {
@@ -26,12 +54,12 @@ async function acceptPocketPostback(req: { query: Record<string, unknown>; body?
     return res.status(401).json({ error: 'Invalid postback secret' });
   }
 
-  const traderId = readField(req, 'trader_id') || readField(req, 'traderId');
+  const traderId = readTraderId(req);
   if (!/^\d{4,16}$/.test(traderId)) {
     return res.status(400).json({ error: 'Invalid trader_id' });
   }
 
-  const sumRaw = readField(req, 'sumdep') || readField(req, 'amount');
+  const sumRaw = readSum(req);
   const hasSum = sumRaw !== '';
   const amount = hasSum ? Number(sumRaw) : null;
   if (hasSum && !Number.isFinite(amount)) {
@@ -53,14 +81,12 @@ async function acceptPocketPostback(req: { query: Record<string, unknown>; body?
   const holders = await prisma.user.findMany({ where: { platformAccountId: traderId } });
   let usersActivated = 0;
   if (eventType === 'deposit' && amount && amount > 0) {
+    const total = await depositTotal(traderId);
     for (const user of holders) {
-      if (user.isBanned) continue;
-      if (user.status === 'deposited' || user.status === 'vip') continue;
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { depositAmount: amount, status: user.status === 'guest' ? 'registered' : user.status },
-      });
+      const result = await recordDepositTotal(user, total);
+      if (!result.opened) continue;
       usersActivated += 1;
+      await notifyDepositOpened(user.telegramId.toString(), user.language);
     }
   }
 

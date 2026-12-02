@@ -60,6 +60,8 @@ export type SyncedUser = {
   username?: string;
   platformAccountId?: string;
   language?: string;
+  depositAmount?: number;
+  isDepositConfirmed?: boolean;
 };
 
 export async function verifyPlatformId(telegramId: string, platformAccountId: string) {
@@ -67,6 +69,14 @@ export async function verifyPlatformId(telegramId: string, platformAccountId: st
     `/users/${telegramId}/verify-id`,
     'POST',
     { platformAccountId },
+  );
+}
+
+export async function checkDeposit(telegramId: string) {
+  return apiCall<{ activated: boolean; opened: boolean; amount: number; status: string; vip: boolean }>(
+    `/users/${telegramId}/check-deposit`,
+    'POST',
+    {},
   );
 }
 

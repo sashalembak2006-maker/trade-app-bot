@@ -3,7 +3,7 @@ import { existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Bot, InlineKeyboard, InputFile, type Context } from 'grammy';
-import { syncUser, claimDeposit, inviteUser, setUserLanguage, verifyPlatformId, joinGiveaway, type SyncedUser } from './api.js';
+import { syncUser, claimDeposit, inviteUser, setUserLanguage, verifyPlatformId, joinGiveaway, checkDeposit, type SyncedUser } from './api.js';
 import { isAdmin, registerAdminHandlers } from './admin.js';
 import { LANGUAGE_BUTTONS, WELCOME_PICK, copy, parseLang, type Lang } from './copy.js';
 
@@ -26,6 +26,7 @@ const onboardingVideoUrl = process.env.ONBOARDING_VIDEO_URL ?? '';
 const onboardingVideoPath = join(__dirname, '..', 'assets', 'onboarding.mp4');
 const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
 const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
+const depositImagePath = join(__dirname, '..', 'assets', 'deposit.jpg');
 const adminIds = (process.env.TELEGRAM_ADMIN_IDS ?? process.env.ADMIN_TELEGRAM_IDS ?? '')
   .split(',')
   .map((s) => s.trim())
@@ -140,14 +141,29 @@ function subscribeKeyboard(lang: Lang): InlineKeyboard {
   return kb;
 }
 
-function needsRegistration(user: SyncedUser): boolean {
-  if (user.platformAccountId) return false;
-  return !['registered', 'pending_deposit', 'deposited', 'vip'].includes(user.status);
+function hasTerminal(user: SyncedUser): boolean {
+  return user.status === 'deposited' || user.status === 'vip' || user.isDepositConfirmed === true || user.isVip === true;
 }
 
-function needsDeposit(user: SyncedUser): boolean {
-  if (!user.platformAccountId) return false;
-  return !['pending_deposit', 'deposited', 'vip'].includes(user.status);
+function hasRegistration(user: SyncedUser): boolean {
+  if (hasTerminal(user)) return true;
+  if (user.platformAccountId) return true;
+  return user.status === 'registered' || user.status === 'pending_deposit';
+}
+
+function money(amount: number | null | undefined): string {
+  const value = Number(amount ?? 0);
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function depositFacts(credited?: number) {
+  return {
+    min: process.env.MIN_DEPOSIT_AMOUNT ?? '10',
+    recommended: process.env.RECOMMENDED_DEPOSIT_AMOUNT ?? '300',
+    vip: process.env.VIP_DEPOSIT_AMOUNT ?? '888',
+    credited: money(credited),
+  };
 }
 
 function channelMatches(chatId: number, username?: string): boolean {
@@ -203,11 +219,19 @@ async function sendRegistrationStep(ctx: Context, lang: Lang) {
   await ctx.reply(caption, { reply_markup }).catch(() => undefined);
 }
 
-async function sendDepositStep(ctx: Context, lang: Lang) {
+async function sendDepositStep(ctx: Context, lang: Lang, credited?: number) {
   const text = copy(lang);
-  const min = process.env.MIN_DEPOSIT_AMOUNT ?? '10';
-  const reply_markup = new InlineKeyboard().url(text.depositLink, depositUrl);
-  await ctx.reply(text.depositStep(min), { reply_markup });
+  const caption = `${botDisplayName}\n${text.depositStep(depositFacts(credited))}`;
+  const reply_markup = new InlineKeyboard().url(text.topUpBtn, depositUrl).row().text(text.checkDepositBtn, 'menu:check_deposit');
+  try {
+    if (existsSync(depositImagePath)) {
+      await ctx.replyWithPhoto(new InputFile(depositImagePath), { caption, reply_markup });
+      return;
+    }
+  } catch (e) {
+    logBot('warn', 'deposit photo failed, sending text', e instanceof Error ? e.message : e);
+  }
+  await ctx.reply(caption, { reply_markup }).catch(() => undefined);
 }
 
 async function sendLanguageMenu(ctx: Context) {
@@ -231,9 +255,9 @@ async function sendSubscribeStep(ctx: Context, lang: Lang) {
   await ctx.reply(copy(lang).subscribe, { parse_mode: 'Markdown', reply_markup: subscribeKeyboard(lang) });
 }
 
-async function continueInLanguage(ctx: Context, user: SyncedUser | null, isBotAdmin: boolean, lang: Lang) {
+async function continueInLanguage(ctx: Context, user: SyncedUser | null, _isBotAdmin: boolean, lang: Lang) {
   if (!user) {
-    if (isBotAdmin) {
+    if (_isBotAdmin) {
       await sendWelcomeMessage(ctx, true, lang);
     } else {
       await ctx.reply(copy(lang).unavailable);
@@ -244,26 +268,21 @@ async function continueInLanguage(ctx: Context, user: SyncedUser | null, isBotAd
     await ctx.reply(copy(lang).banned, { parse_mode: 'Markdown' });
     return;
   }
+  if (hasTerminal(user)) {
+    await sendWelcomeMessage(ctx, true, lang);
+    return;
+  }
+  if (hasRegistration(user)) {
+    await sendDepositStep(ctx, lang, user.depositAmount);
+    return;
+  }
   const channelOk = await isChannelMember(ctx, Number(user.telegramId));
   if (requiredChannelId && !channelOk) {
     await ctx.reply(copy(lang).subscribe, { parse_mode: 'Markdown', reply_markup: subscribeKeyboard(lang) });
     return;
   }
   await grantInvite(Number(user.telegramId));
-  if (needsRegistration(user)) {
-    await sendRegistrationStep(ctx, lang);
-    return;
-  }
-  if (needsDeposit(user)) {
-    await sendDepositStep(ctx, lang);
-    return;
-  }
-  const limited = isBotAdmin || hasLimitedAccess(user) || autoInviteOnSubscribe;
-  if (!limited) {
-    await ctx.reply(copy(lang).closed);
-    return;
-  }
-  await sendWelcomeMessage(ctx, true, lang);
+  await sendRegistrationStep(ctx, lang);
 }
 
 async function sendWelcomeMessage(ctx: Context, showWebApp: boolean, lang: Lang) {
@@ -296,6 +315,15 @@ async function handleStart(ctx: Context) {
     }
 
     if (user?.language) chosenLanguage.set(from.id, parseLang(user.language));
+    const lang = langOf(user, from.id);
+    if (user && hasTerminal(user)) {
+      await sendWelcomeMessage(ctx, true, lang);
+      return;
+    }
+    if (user && hasRegistration(user)) {
+      await sendDepositStep(ctx, lang, user.depositAmount);
+      return;
+    }
     await sendLanguageMenu(ctx);
   } catch (e) {
     logBot('error', 'handleStart failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
@@ -403,9 +431,13 @@ bot.on('message:text', async (ctx, next) => {
     return;
   }
   try {
-    await verifyPlatformId(String(from.id), raw);
+    const verified = await verifyPlatformId(String(from.id), raw);
     waitingForId.delete(from.id);
-    await sendDepositStep(ctx, lang);
+    if (verified.deposited) {
+      await sendWelcomeMessage(ctx, true, lang);
+      return;
+    }
+    await sendDepositStep(ctx, lang, verified.amount ?? 0);
   } catch (e) {
     const msg = e instanceof Error ? e.message : '';
     waitingForId.add(from.id);
@@ -426,6 +458,32 @@ bot.on('message:text', async (ctx, next) => {
   }
 });
 
+bot.callbackQuery('menu:check_deposit', async (ctx) => {
+  const from = ctx.from;
+  if (!from) return;
+  const user = await syncUser(from.id, from).catch(() => null);
+  const lang = langOf(user, from.id);
+  const text = copy(lang);
+  try {
+    const result = await checkDeposit(String(from.id));
+    await ctx.answerCallbackQuery();
+    if (result.activated) {
+      await ctx.reply(text.depositReady);
+      await sendWelcomeMessage(ctx, true, lang);
+      return;
+    }
+    await ctx.reply(text.depositWaiting(money(result.amount), process.env.MIN_DEPOSIT_AMOUNT ?? '10'));
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : '';
+    logBot('warn', 'deposit check failed', msg);
+    if (msg.includes('NOT_REGISTERED')) {
+      await ctx.answerCallbackQuery({ text: text.needId, show_alert: true }).catch(() => undefined);
+      return;
+    }
+    await ctx.answerCallbackQuery({ text: text.unavailable, show_alert: true }).catch(() => undefined);
+  }
+});
+
 bot.callbackQuery('menu:language', async (ctx) => {
   const from = ctx.from;
   const user = from ? await syncUser(from.id, from).catch(() => null) : null;
@@ -442,10 +500,6 @@ bot.callbackQuery(/^lang:(uk|ru|en|hi)$/, async (ctx) => {
   await ctx.answerCallbackQuery({ text: copy(lang).languageSaved });
   try {
     const user = await syncUser(from.id, from);
-    if (user && !user.isBanned && needsRegistration(user)) {
-      await sendSubscribeStep(ctx, lang);
-      return;
-    }
     await continueInLanguage(ctx, user, isAdmin(String(from.id), adminIds), lang);
   } catch (e) {
     logBot('error', 'language choice failed', e instanceof Error ? e.message : e);

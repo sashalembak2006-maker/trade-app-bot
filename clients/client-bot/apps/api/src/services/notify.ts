@@ -45,3 +45,29 @@ export async function notifyAdminsDepositRequest(data: {
     } catch { /* ignore */ }
   }
 }
+
+const DEPOSIT_OPENED: Record<string, string> = {
+  uk: 'Депозит підтверджено. Термінал клубу відкрито.\n\nНатисніть /start, щоб увійти в торгівлю.',
+  ru: 'Депозит подтверждён. Терминал клуба открыт.\n\nНажмите /start, чтобы перейти к торговле.',
+  en: 'Deposit confirmed. The club terminal is open.\n\nTap /start to enter trading.',
+  hi: 'जमा पुष्टि हो गई। क्लब का टर्मिनल खुल गया है।\n\nट्रेडिंग के लिए /start दबाएँ।',
+};
+
+export async function notifyDepositOpened(telegramId: string, language: string | null | undefined) {
+  if (!BOT_TOKEN || !telegramId) return;
+  const text = DEPOSIT_OPENED[language ?? ''] ?? DEPOSIT_OPENED.uk;
+  const webAppUrl = process.env.WEBAPP_URL ?? '';
+  const reply_markup = webAppUrl.startsWith('https://')
+    ? { inline_keyboard: [[{ text: '🤖 Термінал', web_app: { url: webAppUrl } }]] }
+    : undefined;
+  try {
+    await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: telegramId, text, reply_markup }),
+      signal: AbortSignal.timeout(4000),
+    });
+  } catch {
+    /* the user can still open the terminal with /start */
+  }
+}
