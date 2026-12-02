@@ -25,6 +25,7 @@ const onboardingVideoFileId = process.env.ONBOARDING_VIDEO_FILE_ID ?? '';
 const onboardingVideoUrl = process.env.ONBOARDING_VIDEO_URL ?? '';
 const onboardingVideoPath = join(__dirname, '..', 'assets', 'onboarding.mp4');
 const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
+const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
 const adminIds = (process.env.TELEGRAM_ADMIN_IDS ?? process.env.ADMIN_TELEGRAM_IDS ?? '')
   .split(',')
   .map((s) => s.trim())
@@ -177,26 +178,45 @@ async function sendRegistrationStep(ctx: Context, lang: Lang) {
   const text = copy(lang);
   const caption = `🔷 ${botDisplayName}\n${text.activation}`;
   const reply_markup = activationKeyboard(lang);
-  await ctx.reply(caption, { reply_markup });
+  const media = { caption, reply_markup };
   try {
     if (onboardingVideoFileId) {
-      await ctx.replyWithVideo(onboardingVideoFileId);
+      await ctx.replyWithVideo(onboardingVideoFileId, media);
       return;
     }
     if (onboardingVideoUrl) {
-      await ctx.replyWithVideo(onboardingVideoUrl);
+      await ctx.replyWithVideo(onboardingVideoUrl, media);
       return;
     }
     if (existsSync(onboardingVideoPath)) {
-      await ctx.replyWithVideo(new InputFile(onboardingVideoPath));
+      await ctx.replyWithVideo(new InputFile(onboardingVideoPath), media);
+      return;
     }
   } catch (e) {
-    logBot('warn', 'registration video failed', e instanceof Error ? e.message : e);
+    logBot('warn', 'registration video failed, sending text', e instanceof Error ? e.message : e);
   }
+  await ctx.reply(caption, { reply_markup }).catch(() => undefined);
 }
 
 async function sendLanguageMenu(ctx: Context) {
-  await ctx.reply(WELCOME_PICK, { reply_markup: languageKeyboard() });
+  const reply_markup = languageKeyboard();
+  try {
+    if (welcomeImageUrl) {
+      await ctx.replyWithPhoto(welcomeImageUrl, { caption: WELCOME_PICK, reply_markup });
+      return;
+    }
+    if (existsSync(welcomeLocalPath)) {
+      await ctx.replyWithPhoto(new InputFile(welcomeLocalPath), { caption: WELCOME_PICK, reply_markup });
+      return;
+    }
+  } catch (e) {
+    logBot('warn', 'welcome photo failed, sending text', e instanceof Error ? e.message : e);
+  }
+  await ctx.reply(WELCOME_PICK, { reply_markup });
+}
+
+async function sendSubscribeStep(ctx: Context, lang: Lang) {
+  await ctx.reply(copy(lang).subscribe, { parse_mode: 'Markdown', reply_markup: subscribeKeyboard(lang) });
 }
 
 async function continueInLanguage(ctx: Context, user: SyncedUser | null, isBotAdmin: boolean, lang: Lang) {
@@ -403,6 +423,10 @@ bot.callbackQuery(/^lang:(uk|ru|en|hi)$/, async (ctx) => {
   await ctx.answerCallbackQuery({ text: copy(lang).languageSaved });
   try {
     const user = await syncUser(from.id, from);
+    if (user && !user.isBanned && needsRegistration(user)) {
+      await sendSubscribeStep(ctx, lang);
+      return;
+    }
     await continueInLanguage(ctx, user, isAdmin(String(from.id), adminIds), lang);
   } catch (e) {
     logBot('error', 'language choice failed', e instanceof Error ? e.message : e);
