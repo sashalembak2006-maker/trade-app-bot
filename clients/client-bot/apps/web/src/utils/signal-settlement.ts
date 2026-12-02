@@ -81,13 +81,15 @@ export function buildSettlement(
 export function nextMartingaleMultiplier(current: MartingaleMultiplier): MartingaleMultiplier | null {
   if (current === 1) return 2;
   if (current === 2) return 4;
+  if (current === 4) return 8;
   return null;
 }
 
-/** Overlay attempt number shown in UI (0 = initial signal, 1–2 = перекриття). */
+/** Overlay attempt number shown in UI (0 = initial signal, 1–3 = перекриття). */
 export function overlayNumberFromMultiplier(multiplier: MartingaleMultiplier): number {
   if (multiplier === 2) return 1;
   if (multiplier === 4) return 2;
+  if (multiplier === 8) return 3;
   return 0;
 }
 

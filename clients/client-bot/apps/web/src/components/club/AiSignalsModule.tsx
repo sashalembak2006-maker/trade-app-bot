@@ -10,6 +10,7 @@ import { timeframeToMs } from '../../utils/signal-settlement';
 import { useAppStore } from '../../store/useAppStore';
 import { clubCopy } from '../../i18n/club-copy';
 import { phrase } from '../../i18n/phrases';
+import { EntryWindow } from '../signal/EntryWindow';
 
 const FEATURED = ['EUR/USD OTC', 'GBP/USD OTC', 'USD/JPY OTC', 'AUD/USD OTC', 'EUR/GBP OTC', 'BTC/USD OTC', 'GOLD OTC'];
 
@@ -466,7 +467,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
       <AnimatePresence mode="wait">
         {screen === 'history' && (
           <motion.div key="history" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-2">
-            <h2 className="font-serif text-2xl text-[#F5F7F6]">{ai.history}</h2>
+            <h2 className="font-lux text-[1.7rem] font-bold text-[#F7F4EC]">{ai.history}</h2>
             {history.length === 0 ? (
               <p className="rounded-3xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-[#84958F]">{ai.noHistory}</p>
             ) : history.map((item) => (
@@ -490,8 +491,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
         {screen === 'invite' && (
           <motion.div key="invite" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
             <div>
-              <h2 className="font-serif text-[1.7rem] leading-tight text-[#F5F7F6]">{ai.sendTitle}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{ai.sendText}</p>
+              <h2 className="font-lux text-[1.85rem] font-bold leading-[1.05] text-[#F7F4EC]">{ai.sendTitle}</h2>
+              <p className="mt-3 text-[15px] font-medium leading-relaxed text-[#D5E4DC]">{ai.sendText}</p>
             </div>
 
             {!preview ? (
@@ -506,9 +507,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               >
                 <motion.span className="pointer-events-none absolute inset-3 rounded-[22px] border border-[#00E58A]/25" animate={{ opacity: [0.35, 0.9, 0.35] }} transition={{ duration: 2.4, repeat: Infinity }} />
                 <span className="relative mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#00E58A]/40 bg-[#00E58A]/10 text-2xl text-[#00E58A]">↑</span>
-                <p className="relative mt-4 font-serif text-xl text-[#F5F7F6]">{ai.sendBtn}</p>
-                <p className="relative mt-1 text-[12px] text-[#84958F]">{ai.sendHint}</p>
-                <p className="relative mt-1 text-[12px] text-[#84958F]">{ai.sendFormats}</p>
+                <p className="relative mt-4 font-lux text-[1.35rem] font-bold text-[#F7F4EC]">{ai.sendBtn}</p>
+                <p className="relative mt-1 text-[13px] font-medium text-[#C9DDD4]">{ai.sendHint}</p>
+                <p className="relative mt-1 text-[12px] font-medium tracking-[0.04em] text-[#9BB0A8]">{ai.sendFormats}</p>
               </button>
             ) : (
               <div
@@ -651,9 +652,14 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                     </div>
                     <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{sell ? copy.entryDown : copy.entryUp}</p>
                     <p className="mt-2 text-[11px] text-[#84958F]">{tfLabel} · {pragueStamp(analyzedAt)}</p>
-                    {(phase === 'entry' || phase === 'live') && (
+                    {phase === 'entry' && (
                       <div className="mt-3">
-                        <p className="mb-2 text-[10px] tracking-[0.2em] text-[#84958F]">{phase === 'entry' ? copy.entryPoint : copy.dealTime}</p>
+                        <EntryWindow seconds={secondsLeft} label={copy.entryPoint} />
+                      </div>
+                    )}
+                    {phase === 'live' && (
+                      <div className="mt-3">
+                        <p className="mb-2 text-[10px] tracking-[0.2em] text-[#84958F]">{copy.dealTime}</p>
                         <DealTimer seconds={secondsLeft} total={timerTotal} sell={sell} />
                       </div>
                     )}
@@ -709,7 +715,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3">
           <div className="max-h-[78vh] w-full max-w-[430px] overflow-hidden rounded-[28px] border border-[#00E58A]/25 bg-[#06140F]">
             <div className="flex items-center justify-between px-4 pt-4">
-              <p className="font-serif text-xl text-[#F5F7F6]">{ai.pairOnPhoto}</p>
+              <p className="font-lux text-xl font-bold text-[#F7F4EC]">{ai.pairOnPhoto}</p>
               <button type="button" onClick={() => setPairOpen(false)} className="text-sm text-[#84958F]">{copy.close}</button>
             </div>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={ai.findPair} className="mx-4 mt-3 w-[calc(100%-2rem)] rounded-2xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-[#F5F7F6] outline-none" />

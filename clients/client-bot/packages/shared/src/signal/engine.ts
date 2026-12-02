@@ -159,6 +159,7 @@ export function settleSignal(
 export function nextMartingaleMultiplier(current: MartingaleMultiplier): MartingaleMultiplier | null {
   if (current === 1) return 2;
   if (current === 2) return 4;
+  if (current === 4) return 8;
   return null;
 }
 

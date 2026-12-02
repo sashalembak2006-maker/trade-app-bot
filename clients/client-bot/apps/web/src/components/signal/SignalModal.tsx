@@ -26,6 +26,7 @@ import { useAssetTickPrice } from '../../hooks/useAssetTickPrice';
 import { logSignalEvent } from '../../services/signal-log';
 import { recordClubTrade } from '../../services/club-journal';
 import { SignalAnalysisLoader } from './SignalAnalysisLoader';
+import { EntryWindow } from './EntryWindow';
 
 const TIMEFRAMES = ['3s', '5s', '15s', '30s', '1m', '2m', '3m', '5m', '15m', '30m', '1h', '4h'];
 const ANALYSIS_DURATION_MS = 3500;
@@ -242,46 +243,60 @@ export function SignalModal() {
     setSettlement(null);
     useAppStore.setState({ signalCurrentPrice: null });
 
-    try {
-      refreshPoPriceBackground(selectedAsset.symbol);
-      logSignalEvent('cover_start', { symbol: selectedAsset.symbol, multiplier: next });
-      await runAnalysisAnimation(COVERAGE_ANALYSIS_MS);
-      const verified = await fetchVerifiedPoPrice(selectedAsset.symbol, 2000);
-      const coverPrice = verified.ok
-        ? verified.data.price
-        : resolveEntryPrice(selectedAsset.symbol, selectedAsset);
-      if (coverPrice == null) {
-        setSignalError(copy.priceWait);
-        setSignalPhase('mark');
-        return;
-      }
+    const fallbackPrice =
+      useAppStore.getState().signalLockedEntryPrice ??
+      signalResult.entryPrice ??
+      selectedAsset.price ??
+      selectedAsset.lastKnownPrice ??
+      null;
+
+    const openCover = (price: number) => {
       const durationMs = timeframeToMs(selectedTimeframe);
       const createdAt = new Date().toISOString();
       const expiresAt = new Date(Date.now() + 5000 + durationMs).toISOString();
       const nextResult = {
         ...signalResult,
         id: `sig_${Date.now()}_cov${overlayNumberFromMultiplier(next)}`,
-        entryPrice: coverPrice,
+        entryPrice: price,
         expiresAt,
         createdAt,
       };
       recordClubTrade({
         symbol: selectedAsset.symbol,
         direction: signalResult.direction,
-        entryPrice: coverPrice,
+        entryPrice: price,
         timeframe: selectedTimeframe,
         result: 'cover',
         multiplier: next,
       });
       beginSignalResult(nextResult);
       recordSignalBackground(nextResult);
-      logSignalEvent('cover_ok', { symbol: selectedAsset.symbol, entryPrice: coverPrice, multiplier: next, expiresAt });
+      logSignalEvent('cover_ok', { symbol: selectedAsset.symbol, entryPrice: price, multiplier: next, expiresAt });
       hapticSuccess();
+    };
+
+    try {
+      refreshPoPriceBackground(selectedAsset.symbol);
+      logSignalEvent('cover_start', { symbol: selectedAsset.symbol, multiplier: next });
+      await runAnalysisAnimation(COVERAGE_ANALYSIS_MS);
+      const verified = await fetchVerifiedPoPrice(selectedAsset.symbol, 2000);
+      const coverPrice =
+        (verified.ok ? verified.data.price : resolveEntryPrice(selectedAsset.symbol, selectedAsset)) ?? fallbackPrice;
+      if (coverPrice == null) {
+        setMartingaleMultiplier(martingaleMultiplier);
+        setSignalPhase('mark');
+        return;
+      }
+      openCover(coverPrice);
     } catch (e) {
       const err = e as ApiError;
-      logger.error('Signal', 'coverage failed', err.code, err.message);
-      setSignalError(copy.coverFail);
-      setSignalPhase('mark');
+      logger.error('Signal', 'coverage continued with the last price', err.code, err.message);
+      if (fallbackPrice == null) {
+        setMartingaleMultiplier(martingaleMultiplier);
+        setSignalPhase('mark');
+        return;
+      }
+      openCover(fallbackPrice);
     }
   };
 
@@ -300,6 +315,31 @@ export function SignalModal() {
     setSettlement({
       outcome: 'win',
       status: martingaleMultiplier > 1 ? 'COVER_WIN' : 'WIN',
+      entryPrice: entry,
+      exitPrice: signalCurrentPrice,
+      direction: signalResult.direction,
+      multiplier: martingaleMultiplier,
+      coverNeeded: false,
+      settledAt: new Date().toISOString(),
+    });
+    setSignalPhase('settled');
+  };
+
+  const handleMarkLoss = () => {
+    if (!signalResult || !selectedAsset) return;
+    const entry = signalLockedEntryPrice ?? signalResult.entryPrice;
+    hapticFeedback('medium');
+    recordClubTrade({
+      symbol: selectedAsset.symbol,
+      direction: signalResult.direction,
+      entryPrice: entry,
+      timeframe: signalResult.timeframe,
+      result: 'loss',
+      multiplier: martingaleMultiplier,
+    });
+    setSettlement({
+      outcome: 'loss',
+      status: martingaleMultiplier > 1 ? 'COVER_LOSS' : 'LOSS',
       entryPrice: entry,
       exitPrice: signalCurrentPrice,
       direction: signalResult.direction,
@@ -424,7 +464,7 @@ export function SignalModal() {
           {signalPhase === 'result' && signalResult && (
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
               <div className={`border px-4 py-4 text-center ${isCall ? 'border-[#00E58A]/40 bg-[#04110c]' : 'border-rose-300/30 bg-[#12080b]'}`}>
-                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{overlayNum > 0 ? copy.coverTimes(martingaleMultiplier) : copy.dealWord}</p>
+                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{overlayNum > 0 ? copy.coverN(overlayNum) : copy.dealWord}</p>
                 <motion.p
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -450,11 +490,17 @@ export function SignalModal() {
                 ))}
               </div>
               <div className="mt-4 text-center">
-                <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{entryLeft > 0 ? copy.entryPoint : copy.dealTime}</p>
-                <p className={`font-sharp mt-1 text-4xl leading-none ${!entryLeft && seconds <= 5 ? 'text-rose-200' : 'text-[#F5F7F6]'}`}>{clockLabel}</p>
-                <div className="mx-auto mt-3 h-[2px] max-w-[220px] bg-white/10">
-                  <motion.div className="h-full" animate={{ width: `${(clockTotal > 0 ? Math.max(0, Math.min(1, clockSeconds / clockTotal)) : 0) * 100}%` }} style={{ background: isCall ? '#00E58A' : '#fb7185' }} />
-                </div>
+                {entryLeft > 0 ? (
+                  <EntryWindow seconds={entryLeft} label={copy.entryPoint} />
+                ) : (
+                  <>
+                    <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{copy.dealTime}</p>
+                    <p className={`font-sharp mt-1 text-4xl leading-none ${seconds <= 5 ? 'text-rose-200' : 'text-[#F5F7F6]'}`}>{clockLabel}</p>
+                    <div className="mx-auto mt-3 h-[2px] max-w-[220px] bg-white/10">
+                      <motion.div className="h-full" animate={{ width: `${(clockTotal > 0 ? Math.max(0, Math.min(1, clockSeconds / clockTotal)) : 0) * 100}%` }} style={{ background: isCall ? '#00E58A' : '#fb7185' }} />
+                    </div>
+                  </>
+                )}
               </div>
             </motion.div>
           )}
@@ -465,14 +511,17 @@ export function SignalModal() {
               <p className="mt-1 font-sharp text-2xl text-[#F5F7F6]">
                 {entryPrice != null ? formatPrice(entryPrice) : '—'}
               </p>
-              {signalError && <p className="mt-3 text-xs text-rose-200">{signalError}</p>}
-              <div className={`mt-5 grid gap-2 ${nextMultiplier ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <div className="mt-5 grid grid-cols-2 gap-2">
                 <button type="button" onClick={handleMarkWin} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.12em] text-[#04140e]">
                   {copy.dealHit}
                 </button>
-                {nextMultiplier && (
-                  <button type="button" onClick={() => void handleMartingaleRetry()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.12em] text-[#F5F7F6]">
-                    {copy.coverCaps}
+                {nextMultiplier ? (
+                  <button type="button" onClick={() => void handleMartingaleRetry()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">
+                    {copy.coverN(overlayNumberFromMultiplier(nextMultiplier))}
+                  </button>
+                ) : (
+                  <button type="button" onClick={handleMarkLoss} className="border border-rose-300/50 py-4 font-sharp text-sm tracking-[0.06em] text-rose-100">
+                    {copy.dealMiss}
                   </button>
                 )}
               </div>
@@ -481,11 +530,17 @@ export function SignalModal() {
 
           {signalPhase === 'settled' && signalResult && settlement && (
             <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="text-center">
-              <motion.svg viewBox="0 0 72 72" className="mx-auto h-16 w-16" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-                <motion.circle cx="36" cy="36" r="28" fill="none" stroke="#00E58A" strokeWidth="1.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} />
-                <motion.path d="M22 37.5 32 47 50 27" fill="none" stroke="#00E58A" strokeWidth="2.2" strokeLinecap="square" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.25 }} />
-              </motion.svg>
-              <h3 className="font-sharp mt-4 text-3xl tracking-[0.12em] text-[#00E58A]">{copy.dealHit}</h3>
+              {settlement.outcome === 'loss' ? (
+                <div className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-rose-300/50 text-3xl text-rose-200">×</div>
+              ) : (
+                <motion.svg viewBox="0 0 72 72" className="mx-auto h-16 w-16" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
+                  <motion.circle cx="36" cy="36" r="28" fill="none" stroke="#00E58A" strokeWidth="1.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} />
+                  <motion.path d="M22 37.5 32 47 50 27" fill="none" stroke="#00E58A" strokeWidth="2.2" strokeLinecap="square" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.25 }} />
+                </motion.svg>
+              )}
+              <h3 className={`font-sharp mt-4 text-3xl tracking-[0.12em] ${settlement.outcome === 'loss' ? 'text-rose-200' : 'text-[#00E58A]'}`}>
+                {settlement.outcome === 'loss' ? copy.dealMiss : copy.dealHit}
+              </h3>
               <p className="mt-2 text-[11px] tracking-[0.22em] text-[#84958F]">{copy.addedStats}</p>
               <p className="mt-2 text-sm text-slate-400">
                 {selectedAsset.symbol} · {isCall ? copy.up : copy.down} · {formatPrice(settlement.entryPrice)}

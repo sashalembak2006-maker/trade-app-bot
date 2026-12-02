@@ -15,7 +15,7 @@ export type SignalStatus =
   | 'NEED_COVER'
   | 'COVER_WIN'
   | 'COVER_LOSS';
-export type MartingaleMultiplier = 1 | 2 | 4;
+export type MartingaleMultiplier = 1 | 2 | 4 | 8;
 export type TrendDirection = 'up' | 'down' | 'sideways';
 export type Language = 'uk' | 'en' | 'ru';
 
