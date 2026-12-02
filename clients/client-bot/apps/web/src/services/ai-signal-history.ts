@@ -4,14 +4,15 @@ export interface SavedChartAnalysis {
   id: string;
   asset: string;
   timeframe: string;
-  direction: ChartDirection;
+  direction: ChartDirection | null;
   strength: number | null;
+  expiration: string;
   summary: string;
   at: string;
   thumb: string;
 }
 
-const KEY = 'damir-ai-signals-v1';
+const KEY = 'damir-ai-signals-v2';
 
 export function readChartHistory(): SavedChartAnalysis[] {
   try {

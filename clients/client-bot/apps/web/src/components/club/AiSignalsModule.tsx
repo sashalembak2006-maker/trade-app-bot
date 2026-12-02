@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { Asset } from '../../types';
-import { analyzeImageElement, type ChartFactor, type ChartVisionReport } from '../../services/chart-vision';
+import { analyzeImageElement, recommendExpiration, type ChartFactor, type ChartVisionReport } from '../../services/chart-vision';
 import { readChartHistory, saveChartAnalysis, type SavedChartAnalysis } from '../../services/ai-signal-history';
 
 const BASE_ASSETS = [
@@ -38,8 +38,8 @@ const STAGES = [
   'Аналіз свічок та їхніх тіней',
   'Перевірка технічних індикаторів',
   'Пошук рівнів підтримки та опору',
-  'Визначення потенційної точки входу',
-  'Формування торгової ідеї',
+  'Визначення напрямку',
+  'Розрахунок експірації',
 ];
 
 const MIN_MS = 5000;
@@ -63,6 +63,24 @@ function impactClass(impact: ChartFactor['impact']): string {
   if (impact === 'positive') return 'text-[#00E58A]';
   if (impact === 'negative') return 'text-rose-300';
   return 'text-[#84958F]';
+}
+
+function FactorBlock({ title, items }: { title: string; items: ChartFactor[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="rounded-[24px] border border-white/10 bg-[#06140F] p-4">
+      <p className="text-sm font-semibold text-[#F5F7F6]">{title}</p>
+      <div className="mt-3 space-y-3">
+        {items.map((factor) => (
+          <div key={factor.title}>
+            <p className={`text-[11px] uppercase tracking-[0.14em] ${impactClass(factor.impact)}`}>{factor.title}</p>
+            <p className="mt-1 text-sm text-[#F5F7F6]">{factor.result}</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-[#84958F]">{factor.detail}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 async function thumbFromFile(file: File): Promise<string> {
@@ -114,8 +132,8 @@ function ChartOverlay({ report }: { report: ChartVisionReport }) {
       <line x1="0" x2="100" y1={report.overlay.upper * 100} y2={report.overlay.upper * 100} stroke="#00E58A" strokeOpacity="0.45" strokeDasharray="2 2" />
       <line x1="0" x2="100" y1={report.overlay.lower * 100} y2={report.overlay.lower * 100} stroke="#fb7185" strokeOpacity="0.45" strokeDasharray="2 2" />
       {pts.length > 1 && <polyline points={line} fill="none" stroke="#d1fae5" strokeWidth="1.2" />}
-      {up && <path d="M78 62 V28 M70 38 L78 28 L86 38" fill="none" stroke="#00E58A" strokeWidth="1.6" />}
-      {down && <path d="M78 34 V68 M70 58 L78 68 L86 58" fill="none" stroke="#fb7185" strokeWidth="1.6" />}
+      {up && <path d={`M${report.overlay.arrowX * 100} 62 V28 M${report.overlay.arrowX * 100 - 8} 38 L${report.overlay.arrowX * 100} 28 L${report.overlay.arrowX * 100 + 8} 38`} fill="none" stroke="#00E58A" strokeWidth="1.6" />}
+      {down && <path d={`M${report.overlay.arrowX * 100} 34 V68 M${report.overlay.arrowX * 100 - 8} 58 L${report.overlay.arrowX * 100} 68 L${report.overlay.arrowX * 100 + 8} 58`} fill="none" stroke="#fb7185" strokeWidth="1.6" />}
     </svg>
   );
 }
@@ -143,7 +161,11 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
   }, [assets]);
 
   const tfLabel = TIMEFRAMES.find((item) => item.id === timeframe)?.label ?? timeframe;
-  const factors = report ? report.factors.slice(0, depth === 'short' ? 5 : depth === 'mid' ? 6 : report.factors.length) : [];
+  const expiry = report?.status === 'signal' ? recommendExpiration(timeframe, depth, report.volatility === 'elevated') : null;
+  const structureFactors = report?.factors.filter((factor) => factor.group === 'structure') ?? [];
+  const candleFactors = report?.factors.filter((factor) => factor.group === 'candle') ?? [];
+  const indicatorFactors = report?.factors.filter((factor) => factor.group === 'indicator') ?? [];
+  const summaryFactor = report?.factors.find((factor) => factor.group === 'summary');
 
   const clearPhoto = () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -186,11 +208,13 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
     }, 120);
     try {
       const image = await loadImage(preview);
+      const focus = depth === 'short' ? 8 : depth === 'mid' ? 14 : 48;
       const [next] = await Promise.all([
-        analyzeImageElement(image, image.naturalWidth, image.naturalHeight),
+        analyzeImageElement(image, image.naturalWidth, image.naturalHeight, focus),
         new Promise((resolve) => window.setTimeout(resolve, MIN_MS)),
       ]);
       const at = new Date().toISOString();
+      const nextExpiry = next.status === 'signal' ? recommendExpiration(timeframe, depth, next.volatility === 'elevated') : null;
       setReport(next);
       setAnalyzedAt(at);
       setProgress(100);
@@ -201,6 +225,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
         timeframe: tfLabel,
         direction: next.direction,
         strength: next.strength,
+        expiration: nextExpiry?.label ?? '',
         summary: next.summary,
         at,
         thumb,
@@ -241,8 +266,9 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
               <div>
                 <p className="text-sm text-[#F5F7F6]">{item.asset}</p>
                 <p className="text-[11px] text-[#84958F]">{item.timeframe} · {pragueStamp(item.at)}</p>
-                <p className="mt-1 text-[11px] text-[#00E58A]">
-                  {item.direction === 'BUY' ? 'Вгору' : item.direction === 'SELL' ? 'Вниз' : 'Немає входу'}
+                <p className={`mt-1 text-[11px] ${item.direction === 'SELL' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
+                  {item.direction === 'BUY' ? 'Вгору' : item.direction === 'SELL' ? 'Вниз' : 'Потрібне чіткіше фото'}
+                  {item.expiration ? ` · ${item.expiration}` : ''}
                 </p>
               </div>
             </div>
@@ -254,7 +280,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
         <>
           <div>
             <h2 className="font-serif text-2xl text-[#F5F7F6]">Завантаж свій графік</h2>
-            <p className="mt-1 text-sm text-[#84958F]">Отримай детальний візуальний розбір і торгову ідею.</p>
+            <p className="mt-1 text-sm text-[#84958F]">Отримай напрямок для бінарної експірації за свічками на фото.</p>
           </div>
           {!preview ? (
             <button type="button" onClick={() => inputRef.current?.click()} className="w-full rounded-[24px] border border-dashed border-[#00E58A]/40 bg-[#06140F] px-4 py-8 text-center">
@@ -308,7 +334,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
             ПРОВЕСТИ AI-АНАЛІЗ
           </button>
           <p className="text-center text-[11px] leading-relaxed text-[#84958F]">
-            Розбір читає кольори і нахил свічок на фото. Числа індикаторів і ціни угоди не вигадуються.
+            Напрям береться зі свічок, тіней і структури графіка. Експірація дорівнює кільком свічкам обраного таймфрейму. Індикатори без OHLC не вигадуються.
           </p>
         </>
       )}
@@ -347,46 +373,54 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
 
       {screen === 'result' && report && analyzedAt && preview && (
         <div className="space-y-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-lg text-[#F5F7F6]">{asset}</p>
-              <p className="text-[11px] text-[#84958F]">{tfLabel} · {pragueStamp(analyzedAt)}</p>
+          {report.status === 'insufficient' ? (
+            <div className="rounded-[24px] border border-amber-200/30 bg-[#06140F] p-5 text-center">
+              <p className="font-serif text-2xl text-amber-100">Потрібне чіткіше фото</p>
+              <p className="mt-2 text-sm leading-relaxed text-[#d7ebe3]">{report.summary}</p>
+              <p className="mt-3 text-[12px] leading-relaxed text-[#84958F]">Завантажте графік, де свічки зелені й червоні та стоять окремо, або передайте свічки OHLC. Напрям і значення індикаторів без цих даних не вигадуються.</p>
+            </div>
+          ) : (
+            <div className={`rounded-[28px] border p-6 text-center ${report.direction === 'SELL' ? 'border-rose-400/50 bg-rose-500/10 shadow-[0_0_36px_rgba(251,113,133,0.2)]' : 'border-[#00E58A]/50 bg-[#00E58A]/10 shadow-[0_0_36px_rgba(0,229,138,0.2)]'}`}>
+              <p className={`text-4xl ${report.direction === 'SELL' ? 'text-rose-300' : 'text-[#00E58A]'}`}>{report.direction === 'SELL' ? '↓' : '↑'}</p>
+              <p className={`mt-1 font-serif text-4xl ${report.direction === 'SELL' ? 'text-rose-50' : 'text-[#F5F7F6]'}`}>{report.direction === 'SELL' ? 'ВНИЗ' : 'ВГОРУ'}</p>
+              <p className="mt-2 text-sm text-[#d7ebe3]">{report.summary}</p>
+              {report.strength != null && (
+                <div className="mt-3">
+                  <StrengthRing value={report.strength} sell={report.direction === 'SELL'} />
+                  <p className={`text-sm ${report.direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>Оцінка сили сигналу — {report.strength}%</p>
+                </div>
+              )}
+              {report.weak && <p className="mt-2 text-[12px] text-amber-200">Підтвердження слабке: перевага невелика.</p>}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <div className="rounded-2xl bg-[#06140F] px-3 py-3">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Актив</p>
+              <p className="mt-1 text-[#F5F7F6]">{asset}</p>
+            </div>
+            <div className="rounded-2xl bg-[#06140F] px-3 py-3">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Таймфрейм</p>
+              <p className="mt-1 text-[#F5F7F6]">{tfLabel}</p>
+            </div>
+            <div className="rounded-2xl bg-[#06140F] px-3 py-3">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Експірація</p>
+              <p className="mt-1 text-[#F5F7F6]">{expiry?.label ?? '—'}</p>
+            </div>
+            <div className="rounded-2xl bg-[#06140F] px-3 py-3">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Час сигналу</p>
+              <p className="mt-1 text-[#F5F7F6]">{pragueStamp(analyzedAt)}</p>
             </div>
           </div>
+          {expiry && <p className="text-[12px] leading-relaxed text-[#84958F]">{expiry.reason}</p>}
           <button type="button" onClick={() => setZoom(true)} className="relative block w-full overflow-hidden rounded-[24px] border border-white/10 bg-black">
             <img src={preview} alt="Графік з позначками" className="max-h-72 w-full object-contain" />
-            <ChartOverlay report={report} />
+            {report.status === 'signal' && <ChartOverlay report={report} />}
           </button>
-          <div className={`rounded-[24px] border p-5 text-center ${report.direction === 'BUY' ? 'border-[#00E58A]/40 bg-[#00E58A]/10 shadow-[0_0_32px_rgba(0,229,138,0.18)]' : report.direction === 'SELL' ? 'border-rose-400/40 bg-rose-500/10 shadow-[0_0_32px_rgba(251,113,133,0.16)]' : 'border-white/10 bg-[#06140F]'}`}>
-            <p className={`text-2xl ${report.direction === 'SELL' ? 'text-rose-300' : report.direction === 'BUY' ? 'text-[#00E58A]' : 'text-amber-200'}`}>
-              {report.direction === 'BUY' ? '↑' : report.direction === 'SELL' ? '↓' : '—'}
-            </p>
-            <p className={`mt-1 font-serif text-3xl ${report.direction === 'SELL' ? 'text-rose-100' : 'text-[#F5F7F6]'}`}>
-              {report.direction === 'BUY' ? 'ВГОРУ' : report.direction === 'SELL' ? 'ВНИЗ' : 'НЕМАЄ ПІДТВЕРДЖЕНОГО ВХОДУ'}
-            </p>
-            <p className="mt-2 text-sm text-[#d7ebe3]">{report.summary}</p>
-            {report.strength != null && (
-              <div className="mt-3">
-                <StrengthRing value={report.strength} sell={report.direction === 'SELL'} />
-                <p className={`text-sm ${report.direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>Оцінка сили сигналу — {report.strength}</p>
-              </div>
-            )}
-          </div>
-          <div className="rounded-[24px] border border-white/10 bg-[#06140F] p-4">
-            <p className="text-sm font-semibold text-[#F5F7F6]">Детальний аналіз AI</p>
-            <div className="mt-3 space-y-3">
-              {factors.map((factor) => (
-                <div key={factor.title}>
-                  <p className={`text-[11px] uppercase tracking-[0.14em] ${impactClass(factor.impact)}`}>{factor.title}</p>
-                  <p className="mt-1 text-sm text-[#F5F7F6]">{factor.result}</p>
-                  <p className="mt-1 text-[12px] leading-relaxed text-[#84958F]">{factor.detail}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="rounded-[24px] border border-white/10 px-4 py-3 text-[12px] leading-relaxed text-[#84958F]">
-            Точку входу, Stop Loss і Take Profit не виставлено: цінову шкалу з фотографії не розпізнано. Оцінка сили не є ймовірністю прибутку.
-          </div>
+          <FactorBlock title="Детальний аналіз AI" items={structureFactors} />
+          <FactorBlock title="Свічкові підтвердження" items={candleFactors} />
+          <FactorBlock title="Індикатори" items={indicatorFactors} />
+          {summaryFactor && <FactorBlock title="Підсумок" items={[summaryFactor]} />}
+          <p className="text-[12px] leading-relaxed text-[#84958F]">Оцінка сили показує узгодженість факторів на цьому графіку. Вона не є ймовірністю прибутку.</p>
           <button type="button" onClick={() => setScreen('setup')} className="w-full rounded-2xl border border-white/10 py-3 text-sm text-[#F5F7F6]">Новий аналіз</button>
         </div>
       )}
