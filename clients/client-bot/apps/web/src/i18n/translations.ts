@@ -2,7 +2,7 @@ import type { Language } from '../types';
 
 const t = {
   uk: {
-    appName: 'CLIENT TRADE BOT',
+    appName: 'КЛУБ ДАМІРА',
     vip: 'VIP ДОСТУП',
     search: 'Пошук активу…',
     assets: 'АКТИВИ',
@@ -131,7 +131,7 @@ const t = {
     enableDemoModeNow: 'Увімкнути Demo Mode (тестовий режим)',
   },
   en: {
-    appName: 'CLIENT TRADE BOT',
+    appName: 'КЛУБ ДАМІРА',
     vip: 'VIP ACCESS',
     search: 'Search asset…',
     assets: 'ASSETS',

@@ -8,7 +8,7 @@ const VERBOSE = import.meta.env.DEV || import.meta.env.VITE_DEBUG_LOGS === 'true
 function stamp(scope: string) {
   return `%c[CLIENT ${scope}]`;
 }
-const STYLE = 'color:#d4af37;font-weight:bold';
+const STYLE = 'color:#34d399;font-weight:bold';
 
 export const logger = {
   debug: (scope: string, ...args: unknown[]) => {

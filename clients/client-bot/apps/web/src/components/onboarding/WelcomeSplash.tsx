@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { GoldBackground } from '../layout/GoldBackground';
 import type { Language } from '../../types';
 
-const STORAGE_KEY = 'client-trade-welcome-v3';
+const STORAGE_KEY = 'damir-club-welcome-v1';
 const AUTO_DISMISS_MS = 4500;
 
 export function welcomeStorageKey(telegramId?: number) {
@@ -48,18 +48,18 @@ export function WelcomeSplash({ language, telegramId, onDone }: WelcomeSplashPro
 
   const lines = uk
     ? {
-        greet: 'Ласкаво просимо',
-        sub: 'Client Trade Bot — ваш преміум-помічник для OTC-торгівлі',
-        punch: 'Live-ціни з Pocket Option · точні сигнали · VIP-аналітика',
-        hint: 'Відкрийте PO на ПК з Bridge — і всі пари оживуть у реальному часі',
-        tap: 'Почати',
+        greet: 'Клуб Даміра',
+        sub: 'Приватний термінал сигналів. Тихо, точно, без зайвого шуму.',
+        punch: 'Смарагдовий люкс · живі ціни · VIP-аналітика',
+        hint: 'Натисніть, щоб увійти в зал',
+        tap: 'Увійти',
       }
     : {
-        greet: 'Welcome',
-        sub: 'Client Trade Bot — your premium OTC trading assistant',
-        punch: 'Live PO prices · precise signals · VIP analytics',
-        hint: 'Open PO on PC with Bridge enabled for real-time pairs',
-        tap: 'Get started',
+        greet: 'Damir Club',
+        sub: 'A private signal room. Quiet, precise, nothing extra.',
+        punch: 'Emerald luxury · live prices · VIP analytics',
+        hint: 'Tap to enter the room',
+        tap: 'Enter',
       };
 
   return (
@@ -82,10 +82,10 @@ export function WelcomeSplash({ language, telegramId, onDone }: WelcomeSplashPro
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.9, delay: 0.15 }}
             >
-              CLIENT TRADE
+              PRIVATE ROOM
             </motion.p>
             <motion.h1
-              className="font-display mt-5 text-[2.75rem] font-bold leading-none tracking-wide text-white drop-shadow-[0_0_28px_rgba(212,175,55,0.25)]"
+              className="font-display mt-5 text-[2.6rem] font-semibold leading-none tracking-wide text-white drop-shadow-[0_0_28px_rgba(52,211,153,0.35)]"
               initial={{ opacity: 0, y: 24, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 1, delay: 0.4, ease: [0.22, 1, 0.36, 1] }}

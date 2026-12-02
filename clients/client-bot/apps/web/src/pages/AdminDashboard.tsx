@@ -103,7 +103,7 @@ export function AdminDashboard() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0a0a0a]">
         <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111] p-8">
-          <h1 className="mb-2 text-2xl font-bold text-white">CLIENT TRADE BOT</h1>
+          <h1 className="mb-2 text-2xl font-bold text-white">КЛУБ ДАМІРА</h1>
           <p className="mb-6 text-sm text-slate-500">Admin Panel</p>
           {error && <div className="mb-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</div>}
           <input value={email} onChange={(e) => setEmail(e.target.value)} className="mb-3 w-full rounded-lg border border-white/10 bg-black px-4 py-3 text-white" />
@@ -119,7 +119,7 @@ export function AdminDashboard() {
       <header className="border-b border-white/10 bg-[#111118] px-6 py-4">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <div>
-            <h1 className="text-xl font-bold">CLIENT TRADE BOT — Admin</h1>
+            <h1 className="text-xl font-bold">КЛУБ ДАМІРА — Admin</h1>
             <p className="text-xs text-slate-500">Керування доступом користувачів</p>
           </div>
           <button type="button" onClick={() => { localStorage.removeItem('admin_token'); setToken(''); }} className="rounded-lg border border-white/10 px-4 py-2 text-sm">Вийти</button>

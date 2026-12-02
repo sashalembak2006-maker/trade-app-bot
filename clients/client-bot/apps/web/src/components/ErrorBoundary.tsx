@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
           !
         </div>
         <h1 className="mt-5 font-display text-xl font-extrabold tracking-widest text-gold text-glow-gold">
-          CLIENT TRADE BOT
+          КЛУБ ДАМІРА
         </h1>
         <h2 className="mt-4 text-lg font-bold text-white">Сталася непередбачена помилка</h2>
         <p className="mt-2 max-w-sm text-sm text-slate-400">

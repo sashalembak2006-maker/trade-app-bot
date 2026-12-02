@@ -16,7 +16,7 @@ interface Props {
 function IconShell({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-prime-gold/25 bg-gradient-to-br from-prime-gold/[0.14] to-transparent shadow-[inset_0_1px_0_rgba(245,215,110,0.12),0_0_18px_rgba(212,175,55,0.08)] ${className}`}
+      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-prime-gold/25 bg-gradient-to-br from-prime-gold/[0.14] to-transparent shadow-[inset_0_1px_0_rgba(167,243,208,0.12),0_0_18px_rgba(52,211,153,0.08)] ${className}`}
     >
       {children}
     </span>

@@ -14,9 +14,18 @@ export function Header() {
       className="sticky top-0 z-50 glass-strong border-b border-prime-gold/10 px-4 pb-3 pt-3"
     >
       <div className="mb-3 flex items-center justify-between">
-        <h1 className="font-display text-sm font-extrabold tracking-[0.15em] text-gold text-glow-gold">
-          CLIENT TRADE BOT
-        </h1>
+        <div className="flex items-center gap-2">
+          <motion.span
+            className="grid h-8 w-8 place-items-center rounded-full border border-emerald-300/40 bg-emerald-400/10 font-display text-[11px] text-emerald-200"
+            animate={{ boxShadow: ['0 0 0 rgba(52,211,153,0)', '0 0 16px rgba(52,211,153,0.45)', '0 0 0 rgba(52,211,153,0)'] }}
+            transition={{ duration: 2.8, repeat: Infinity }}
+          >
+            Д
+          </motion.span>
+          <h1 className="font-display text-[13px] font-semibold tracking-[0.18em] text-gold text-glow-gold">
+            {t.appName}
+          </h1>
+        </div>
         <div className="flex items-center gap-2">
           <motion.button
             type="button"

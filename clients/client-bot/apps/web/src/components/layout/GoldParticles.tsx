@@ -27,7 +27,7 @@ export function GoldParticles() {
             top: `${p.y}%`,
             width: p.size,
             height: p.size,
-            boxShadow: '0 0 4px rgba(245,215,110,0.35)',
+            boxShadow: '0 0 8px rgba(167,243,208,0.55)',
           }}
           animate={{ opacity: [0.04, 0.18, 0.04], y: [0, -12, 0] }}
           transition={{ duration: p.duration, repeat: Infinity, delay: p.delay }}

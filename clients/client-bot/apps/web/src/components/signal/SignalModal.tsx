@@ -77,7 +77,7 @@ function DirectionHero({ isCall, title, subtitle }: { isCall: boolean; title: st
           : 'border-rose-500/30 bg-gradient-to-br from-rose-950/55 via-black/70 to-rose-900/15'
       }`}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(212,175,55,0.1),transparent_65%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.1),transparent_65%)]" />
       <motion.div
         className={`relative mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border ${
           isCall ? 'border-emerald-400/45 bg-emerald-500/10' : 'border-rose-400/45 bg-rose-500/10'
@@ -102,7 +102,7 @@ function DirectionHero({ isCall, title, subtitle }: { isCall: boolean; title: st
         </svg>
       </motion.div>
       <p className="font-display text-[10px] font-semibold uppercase tracking-[0.4em] text-prime-gold/65">
-        CLIENT TRADE
+        КЛУБ ДАМІРА
       </p>
       <h3 className={`font-display mt-2 text-2xl font-bold tracking-wide ${isCall ? 'text-emerald-200' : 'text-rose-200'}`}>
         {title}
@@ -162,7 +162,7 @@ function OutcomeBanner({
 
   return (
     <div className={`relative mb-4 overflow-hidden rounded-2xl border p-6 text-center ${styles.border} ${styles.bg}`}>
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(212,175,55,0.08),transparent_70%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.08),transparent_70%)]" />
       <div className={`relative mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border ${styles.iconBorder} ${styles.iconColor}`}>
         {styles.glyph}
       </div>
@@ -677,7 +677,7 @@ export function SignalModal() {
                       onClick={() => setSelectedTimeframe(tf)}
                       className={`min-w-[2.75rem] rounded-xl border px-3 py-2.5 text-xs font-bold transition-all ${
                         active
-                          ? 'border-prime-gold bg-prime-gold/20 text-prime-gold-light shadow-[0_0_16px_rgba(212,175,55,0.45)] ring-1 ring-prime-gold/60'
+                          ? 'border-prime-gold bg-prime-gold/20 text-prime-gold-light shadow-[0_0_16px_rgba(52,211,153,0.45)] ring-1 ring-prime-gold/60'
                           : 'border-white/10 bg-white/[0.04] text-slate-400 hover:border-prime-gold/35 hover:text-slate-200'
                       }`}
                     >

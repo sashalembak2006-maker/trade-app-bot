@@ -187,7 +187,7 @@ function Shell({ children }: { children: ReactNode }) {
             P
           </div>
           <h1 className="font-display text-xl font-extrabold tracking-[0.2em] text-gold text-glow-gold">
-            CLIENT TRADE BOT
+            КЛУБ ДАМІРА
           </h1>
           <p className="mt-1 text-[10px] uppercase tracking-widest text-slate-500">Premium Trading Terminal</p>
         </motion.div>

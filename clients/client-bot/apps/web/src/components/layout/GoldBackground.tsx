@@ -1,61 +1,60 @@
 import { motion } from 'framer-motion';
 
-/** Staggered $ watermark grid — matches TRADE APP BOT reference. */
-const DOLLAR_SIGNS = Array.from({ length: 56 }, (_, i) => {
-  const col = i % 7;
-  const row = Math.floor(i / 7);
+/** Emerald night club: slow aurora, a thin ring, and a quiet currency grid. */
+const MARKS = Array.from({ length: 28 }, (_, i) => {
+  const col = i % 4;
+  const row = Math.floor(i / 4);
   return {
-    x: `${4 + col * 14 + (row % 2) * 7}%`,
-    y: `${2 + row * 12}%`,
-    size: 10 + (i % 4) * 4,
-    delay: (i % 8) * 0.28,
-    baseOpacity: 0.06 + (i % 5) * 0.025,
+    x: `${8 + col * 24}%`,
+    y: `${6 + row * 14}%`,
+    size: 11 + (i % 3) * 3,
+    delay: (i % 7) * 0.35,
+    baseOpacity: 0.035 + (i % 4) * 0.012,
   };
 });
 
 export function GoldBackground() {
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#050505]">
-      {/* Base — deep charcoal */}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#0a0906] via-[#050505] to-[#040404]" />
+    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#03110c]">
+      <div className="absolute inset-0 bg-gradient-to-b from-[#052117] via-[#03110c] to-[#010806]" />
+      <div className="absolute inset-0 grid-bg opacity-40" />
 
-      {/* Gold trading grid */}
-      <div className="absolute inset-0 grid-bg opacity-50" />
+      <motion.div
+        className="absolute -left-16 top-[-10%] h-[420px] w-[420px] rounded-full bg-emerald-400/15 blur-3xl"
+        animate={{ x: [0, 40, 0], y: [0, 30, 0], scale: [1, 1.12, 1] }}
+        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        className="absolute -right-20 bottom-[-8%] h-[380px] w-[380px] rounded-full bg-teal-300/10 blur-3xl"
+        animate={{ x: [0, -30, 0], y: [0, -24, 0], scale: [1.05, 0.92, 1.05] }}
+        transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut' }}
+      />
 
-      {/* Top gold ambient glow (reference screenshot) */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_45%_at_50%_0%,rgba(212,175,55,0.14),transparent_58%)]" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_50%_35%_at_85%_75%,rgba(212,175,55,0.07),transparent_45%)]" />
+      <motion.div
+        className="absolute left-1/2 top-[18%] h-64 w-64 -translate-x-1/2 rounded-full border border-emerald-300/20"
+        animate={{ rotate: 360, scale: [1, 1.06, 1] }}
+        transition={{ rotate: { duration: 48, repeat: Infinity, ease: 'linear' }, scale: { duration: 8, repeat: Infinity } }}
+      />
+      <motion.div
+        className="absolute left-1/2 top-[22%] h-40 w-40 -translate-x-1/2 rounded-full border border-emerald-200/15"
+        animate={{ rotate: -360 }}
+        transition={{ duration: 32, repeat: Infinity, ease: 'linear' }}
+      />
 
-      {/* Floating $ pattern */}
-      {DOLLAR_SIGNS.map((d, i) => (
+      {MARKS.map((d, i) => (
         <motion.span
           key={i}
-          className="absolute select-none font-bold leading-none text-prime-gold"
-          style={{
-            left: d.x,
-            top: d.y,
-            fontSize: d.size,
-            textShadow: '0 0 12px rgba(212,175,55,0.15)',
-          }}
-          animate={{
-            opacity: [d.baseOpacity * 0.7, d.baseOpacity * 1.5, d.baseOpacity * 0.7],
-            y: [0, -7, 0],
-          }}
-          transition={{ duration: 4.5 + (i % 3), repeat: Infinity, delay: d.delay }}
+          className="absolute select-none font-serif leading-none text-emerald-200"
+          style={{ left: d.x, top: d.y, fontSize: d.size }}
+          animate={{ opacity: [d.baseOpacity, d.baseOpacity * 2.2, d.baseOpacity], y: [0, -8, 0] }}
+          transition={{ duration: 6 + (i % 4), repeat: Infinity, delay: d.delay, ease: 'easeInOut' }}
         >
-          $
+          {i % 3 === 0 ? '◆' : '$'}
         </motion.span>
       ))}
 
-      {/* Central soft bloom */}
-      <motion.div
-        className="absolute left-1/2 top-[28%] h-72 w-72 -translate-x-1/2 rounded-full bg-prime-gold/[0.06] blur-3xl"
-        animate={{ scale: [1, 1.18, 1], opacity: [0.35, 0.55, 0.35] }}
-        transition={{ duration: 7, repeat: Infinity }}
-      />
-
-      {/* Edge vignette */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/50" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-10%,rgba(52,211,153,0.16),transparent_55%)]" />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/55" />
     </div>
   );
 }

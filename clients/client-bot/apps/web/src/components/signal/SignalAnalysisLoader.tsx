@@ -11,8 +11,8 @@ const RING_COUNT = 3;
 export function SignalAnalysisLoader({ steps, activeStep, title }: Props) {
   return (
     <div className="py-6 text-center">
-      <div className="relative mx-auto mb-7 h-36 w-full max-w-[300px] overflow-hidden rounded-3xl border border-prime-gold/25 bg-gradient-to-b from-black/80 via-prime-surface/90 to-black/90 shadow-[0_0_40px_rgba(212,175,55,0.12),inset_0_1px_0_rgba(245,215,110,0.08)]">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(212,175,55,0.14),transparent_65%)]" />
+      <div className="relative mx-auto mb-7 h-36 w-full max-w-[300px] overflow-hidden rounded-3xl border border-prime-gold/25 bg-gradient-to-b from-black/80 via-prime-surface/90 to-black/90 shadow-[0_0_40px_rgba(52,211,153,0.12),inset_0_1px_0_rgba(167,243,208,0.08)]">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(52,211,153,0.14),transparent_65%)]" />
         <div className="pointer-events-none absolute inset-0 opacity-30 grid-bg" />
 
         {Array.from({ length: RING_COUNT }).map((_, i) => (
@@ -26,8 +26,8 @@ export function SignalAnalysisLoader({ steps, activeStep, title }: Props) {
         ))}
 
         <motion.div
-          className="absolute left-1/2 top-1/2 h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border border-prime-gold/40 bg-gradient-to-br from-prime-gold/25 to-transparent shadow-[0_0_24px_rgba(212,175,55,0.25)]"
-          animate={{ boxShadow: ['0 0 16px rgba(212,175,55,0.2)', '0 0 32px rgba(245,215,110,0.35)', '0 0 16px rgba(212,175,55,0.2)'] }}
+          className="absolute left-1/2 top-1/2 h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border border-prime-gold/40 bg-gradient-to-br from-prime-gold/25 to-transparent shadow-[0_0_24px_rgba(52,211,153,0.25)]"
+          animate={{ boxShadow: ['0 0 16px rgba(52,211,153,0.2)', '0 0 32px rgba(167,243,208,0.35)', '0 0 16px rgba(52,211,153,0.2)'] }}
           transition={{ duration: 2.2, repeat: Infinity }}
         >
           <motion.div
