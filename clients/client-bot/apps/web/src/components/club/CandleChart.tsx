@@ -9,7 +9,17 @@ function digits(price: number): number {
   return 5;
 }
 
-export function CandleChart({ bars, resetKey, className = 'h-80' }: { bars: CandleBar[]; resetKey: string; className?: string }) {
+export function CandleChart({
+  bars,
+  resetKey,
+  className = 'h-80',
+  marker,
+}: {
+  bars: CandleBar[];
+  resetKey: string;
+  className?: string;
+  marker?: 'BUY' | 'SELL' | null;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -27,7 +37,7 @@ export function CandleChart({ bars, resetKey, className = 'h-80' }: { bars: Cand
     const chart = createChart(node, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: '#06140F' },
+        background: { type: ColorType.Solid, color: '#070d0b' },
         textColor: '#84958F',
         attributionLogo: false,
       },
@@ -95,17 +105,29 @@ export function CandleChart({ bars, resetKey, className = 'h-80' }: { bars: Cand
       return;
     }
     const prior = data[data.length - 2];
-    const nextSignature = `${data[0]?.time}:${data.length}:${prior?.close ?? ''}`;
+    const nextSignature = `${data[0]?.time}:${data.length}:${prior?.close ?? ''}:${marker ?? ''}`;
     if (!fitted.current || nextSignature !== signature.current) {
       series.setData(data);
       chart.timeScale().fitContent();
       fitted.current = true;
       signature.current = nextSignature;
-      return;
+    } else {
+      const last = data[data.length - 1];
+      if (last) series.update(last);
     }
-    const last = data[data.length - 1];
-    if (last) series.update(last);
-  }, [bars]);
+    const lastBar = data[data.length - 1];
+    if (lastBar && marker) {
+      series.setMarkers([{
+        time: lastBar.time,
+        position: marker === 'BUY' ? 'belowBar' : 'aboveBar',
+        color: marker === 'BUY' ? '#00E58A' : '#fb7185',
+        shape: marker === 'BUY' ? 'arrowUp' : 'arrowDown',
+        text: marker === 'BUY' ? 'BUY' : 'SELL',
+      }]);
+    } else {
+      series.setMarkers([]);
+    }
+  }, [bars, marker]);
 
   return <div ref={host} className={`${className} w-full`} />;
 }

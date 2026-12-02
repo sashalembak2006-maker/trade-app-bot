@@ -1,24 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Asset } from '../../types';
-import { analyzeImageElement, type ChartVisionReport } from '../../services/chart-vision';
+import { analyzeImageElement, type ChartFactor, type ChartVisionReport } from '../../services/chart-vision';
 import { readChartHistory, saveChartAnalysis, type SavedChartAnalysis } from '../../services/ai-signal-history';
 import { CandleChart } from './CandleChart';
 import type { CandleBar } from '../../services/market-candles';
 import { recordClubTrade } from '../../services/club-journal';
 import { timeframeToMs } from '../../utils/signal-settlement';
-import { useAppStore } from '../../store/useAppStore';
 
 const FEATURED = ['EUR/USD OTC', 'GBP/USD OTC', 'USD/JPY OTC', 'AUD/USD OTC', 'EUR/GBP OTC', 'BTC/USD OTC', 'GOLD OTC'];
-const FALLBACK_PRICE: Record<string, number> = {
-  'EUR/USD OTC': 1.0842,
-  'GBP/USD OTC': 1.2718,
-  'USD/JPY OTC': 156.42,
-  'AUD/USD OTC': 0.6621,
-  'EUR/GBP OTC': 0.8524,
-  'BTC/USD OTC': 67245,
-  'GOLD OTC': 2348.5,
-};
 
 const TIMEFRAMES = [
   { id: '1m', label: '1 хв' },
@@ -29,10 +19,17 @@ const TIMEFRAMES = [
   { id: '4h', label: '4 год' },
 ];
 
-const STAGES = ['Дивлюсь на фото', 'Знаходжу свічки', 'Ставлю угоду'];
+const STAGES = [
+  { kicker: 'SCANNING MARKET', title: 'Зчитую знімок' },
+  { kicker: 'CANDLE ANALYSIS', title: 'Свічки' },
+  { kicker: 'INDICATORS', title: 'Індикатори' },
+  { kicker: 'MARKET STRUCTURE', title: 'Структура' },
+  { kicker: 'AI DECISION', title: 'Рішення' },
+  { kicker: 'SIGNAL GENERATED', title: 'Сигнал' },
+];
 const COVER_LABEL = ['Перекриття 1', 'Перекриття 2', 'Перекриття 3'];
 
-const MIN_MS = 4200;
+const MIN_MS = 5000;
 const COVER_MS = 2200;
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -140,21 +137,20 @@ function seenBars(report: ChartVisionReport, anchor: number): CandleBar[] {
   });
 }
 
-function PhotoMark({ report }: { report: ChartVisionReport }) {
-  const points = report.overlay.points;
-  const last = points[points.length - 1];
-  if (!last || report.direction == null) return null;
-  const line = points.map((point) => `${point.x * 100},${point.y * 100}`).join(' ');
-  const x = last.x * 100;
-  const y = Math.min(88, Math.max(12, last.y * 100));
-  const up = report.direction === 'BUY';
-  const tip = up ? y - 8 : y + 8;
-  const color = up ? '#00E58A' : '#fb7185';
+function AnalysisBlock({ title, items }: { title: string; items: ChartFactor[] }) {
+  if (items.length === 0) return null;
   return (
-    <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full" preserveAspectRatio="none">
-      {points.length > 1 && <polyline points={line} fill="none" stroke={color} strokeOpacity="0.85" strokeWidth="0.7" />}
-      <path d={`M${x} ${y} L${x} ${tip} M${x - 2.2} ${tip + (up ? 2.4 : -2.4)} L${x} ${tip} L${x + 2.2} ${tip + (up ? 2.4 : -2.4)}`} fill="none" stroke={color} strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <div>
+      <p className="text-sm text-[#F5F7F6]">{title}</p>
+      <div className="mt-2 space-y-2">
+        {items.map((factor) => (
+          <div key={factor.title}>
+            <p className="text-[11px] tracking-[0.1em] text-[#d7ebe3]">{factor.title} · {factor.result}</p>
+            <p className="text-[12px] leading-relaxed text-[#84958F]">{factor.detail}</p>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -181,7 +177,7 @@ function DealTimer({ seconds, total, sell }: { seconds: number; total: number; s
   );
 }
 
-export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: () => void }) {
+export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset[]; onBack: () => void; onOpenStats?: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const [screen, setScreen] = useState<Screen>('invite');
@@ -204,7 +200,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
   const [endsAt, setEndsAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [entry, setEntry] = useState<number | null>(null);
-  const quotes = useAppStore((state) => state.assets);
+  const [analysisId, setAnalysisId] = useState('');
 
   const pairs = useMemo(() => {
     const otc = assets.filter((item) => item.isOTC).map((item) => item.symbol);
@@ -228,16 +224,13 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
     return () => window.clearInterval(id);
   }, [screen, phase, endsAt]);
 
-  const priceFor = (quote: number | null): number => {
-    if (quote != null && plausiblePrice(asset, quote)) return quote;
-    const row = [...quotes, ...assets].find((item) => item.symbol.toUpperCase() === asset.toUpperCase());
-    const club = row?.price ?? row?.lastKnownPrice ?? null;
-    if (club != null && club > 0 && plausiblePrice(asset, club)) return club;
-    return FALLBACK_PRICE[asset] ?? (club != null && club > 0 ? club : 1);
-  };
+  const priceFor = (quote: number | null): number | null => (
+    quote != null && plausiblePrice(asset, quote) ? quote : null
+  );
 
   const openDeal = (next: ChartVisionReport, at: string, nextCover: number) => {
     const price = priceFor(next.quote);
+    if (nextCover === 0) setAnalysisId(`ai_${at}`);
     setReport(next);
     setAnalyzedAt(at);
     setEntry(price);
@@ -332,31 +325,28 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
   };
 
   const mark = (kind: 'win' | 'loss') => {
-    if (!report?.direction || entry == null) return;
+    if (!report?.direction) return;
     recordClubTrade({
       symbol: asset,
       direction: report.direction === 'BUY' ? 'CALL' : 'PUT',
-      entryPrice: entry,
+      entryPrice: entry ?? 0,
       timeframe,
+      expiration: tfLabel,
+      signaledAt: analyzedAt ?? new Date().toISOString(),
+      covers: cover,
+      analysisId: analysisId || `ai_${analyzedAt ?? Date.now()}`,
       result: kind === 'win' ? 'win' : 'loss',
       multiplier: cover === 0 ? 1 : cover === 1 ? 2 : cover === 2 ? 4 : 8,
+      priceKnown: entry != null,
     });
     setPhase(kind === 'win' ? 'won' : 'loss');
   };
 
   const startCover = async () => {
-    if (!preview || !report?.direction || entry == null || busy.current || cover >= 3) return;
+    if (!preview || !report?.direction || busy.current || cover >= 3) return;
     busy.current = true;
     const nextCover = cover + 1;
     try {
-      recordClubTrade({
-        symbol: asset,
-        direction: report.direction === 'BUY' ? 'CALL' : 'PUT',
-        entryPrice: entry,
-        timeframe,
-        result: 'cover',
-        multiplier: nextCover === 1 ? 2 : nextCover === 2 ? 4 : 8,
-      });
       const next = await runScan(COVER_LABEL[cover] ?? 'Перекриття', COVER_MS);
       const fresh = next.status === 'signal' && next.direction ? next : report;
       openDeal(fresh, new Date().toISOString(), nextCover);
@@ -493,8 +483,8 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
             <div className="relative px-4 pb-5 pt-1">
               <div className="flex items-end justify-between">
                 <div>
-                  <p className="text-[10px] tracking-[0.32em] text-[#00E58A]">{scanTitle.toUpperCase()}</p>
-                  <p className="font-sharp mt-1 text-2xl tracking-wide text-[#F5F7F6]">{STAGES[stage]}</p>
+                  <p className="text-[10px] tracking-[0.28em] text-[#00E58A]">{STAGES[stage]?.kicker ?? scanTitle}</p>
+                  <p className="font-sharp mt-1 text-2xl tracking-wide text-[#F5F7F6]">{STAGES[stage]?.title}</p>
                 </div>
                 <p className="font-sharp text-4xl leading-none text-[#00E58A]">{progress}</p>
               </div>
@@ -505,84 +495,102 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
           </motion.div>
         )}
 
-        {screen === 'result' && report && analyzedAt && preview && entry != null && report.direction && (
+        {screen === 'result' && report && analyzedAt && (
           <motion.div key="result" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
-            {phase !== 'won' && phase !== 'loss' && (
-              <div className="overflow-hidden border border-white/15 bg-[#04110c]">
-                <div className={`h-[2px] ${sell ? 'bg-rose-400' : 'bg-[#00E58A]'}`} />
-                <div className="flex items-end justify-between gap-3 px-4 pb-2 pt-3">
-                  <div>
-                    <p className="text-[10px] tracking-[0.32em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : 'УГОДА'}</p>
+            {!report.direction ? (
+              <div className="border border-white/15 bg-[#070d0b] px-4 py-6">
+                <p className="font-sharp text-2xl tracking-wide text-[#F5F7F6]">Свічки не відділились</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{report.summary}</p>
+                <p className="mt-3 text-sm text-[#F5F7F6]">Ціна: {entry != null ? formatEntry(entry) : 'не розпізнана'}</p>
+                <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Новий аналіз</button>
+              </div>
+            ) : phase === 'won' || phase === 'loss' ? (
+              <div className={`border px-4 py-10 text-center ${phase === 'won' ? 'border-[#00E58A]/40 bg-[#04110c] shadow-[0_0_48px_rgba(0,229,138,0.16)]' : 'border-rose-300/30 bg-[#12080b]'}`}>
+                {phase === 'won' ? (
+                  <motion.svg viewBox="0 0 72 72" className="mx-auto h-20 w-20" initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 180, damping: 16 }}>
+                    <motion.circle cx="36" cy="36" r="28" fill="none" stroke="#00E58A" strokeWidth="1.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} />
+                    <motion.path d="M22 37.5 32 47 50 27" fill="none" stroke="#00E58A" strokeWidth="2.2" strokeLinecap="square" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.25 }} />
+                  </motion.svg>
+                ) : (
+                  <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-rose-300/50 text-3xl text-rose-200">×</motion.div>
+                )}
+                <p className={`font-sharp mt-5 text-3xl tracking-[0.08em] ${phase === 'won' ? 'text-[#00E58A]' : 'text-rose-100'}`}>
+                  {phase === 'won' ? 'УГОДА ЗАЙШЛА' : 'УГОДА НЕ ЗАЙШЛА'}
+                </p>
+                <p className="mt-2 text-[11px] tracking-[0.2em] text-[#84958F]">Результат додано до статистики</p>
+                <p className="mt-4 text-sm text-[#F5F7F6]">{asset} · {sell ? 'Вниз' : 'Вгору'} · {entry != null ? formatEntry(entry) : 'ціна не розпізнана'}</p>
+                {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">Перекриттів: {cover}</p>}
+                <div className="mt-6 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">НОВИЙ АНАЛІЗ</button>
+                  <button type="button" onClick={() => onOpenStats?.()} className="bg-[#00E58A] py-3 text-[11px] tracking-[0.12em] text-[#04140e]">СТАТИСТИКА</button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-hidden border border-white/15 bg-[#070d0b]">
+                  <div className={`h-[2px] ${sell ? 'bg-rose-400' : 'bg-[#00E58A]'}`} />
+                  <div className="px-4 pb-4 pt-4">
+                    <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
                     <motion.p
-                      initial={{ clipPath: 'inset(0 100% 0 0)' }}
-                      animate={{ clipPath: 'inset(0 0% 0 0)' }}
-                      transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
-                      className={`font-sharp mt-1 text-[2.7rem] leading-none tracking-[0.08em] ${sell ? 'text-rose-200' : 'text-[#00E58A]'}`}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className={`font-sharp mt-1 text-5xl leading-none tracking-[0.06em] ${sell ? 'text-rose-300' : 'text-[#00E58A]'}`}
                     >
                       {sell ? 'ВНИЗ' : 'ВГОРУ'}
                     </motion.p>
-                  </div>
-                  <div className="pb-1 text-right">
-                    <p className="font-sharp text-2xl leading-none tracking-wide text-[#F5F7F6]">{formatEntry(entry)}</p>
-                    <p className="mt-1 text-[10px] tracking-[0.22em] text-[#84958F]">СИЛА {strength}%</p>
+                    <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-[12px]">
+                      <p className="text-[#84958F]">Ціна зі знімка</p>
+                      <p className="text-right text-[#F5F7F6]">{entry != null ? formatEntry(entry) : 'не розпізнана'}</p>
+                      <p className="text-[#84958F]">Таймфрейм</p>
+                      <p className="text-right text-[#F5F7F6]">{tfLabel}</p>
+                      <p className="text-[#84958F]">Експірація</p>
+                      <p className="text-right text-[#F5F7F6]">{tfLabel}</p>
+                      <p className="text-[#84958F]">Сила</p>
+                      <p className="text-right text-[#F5F7F6]">{strength}%</p>
+                      <p className="text-[#84958F]">Час сигналу</p>
+                      <p className="text-right text-[#F5F7F6]">{pragueStamp(analyzedAt)}</p>
+                    </div>
+                    {phase === 'live' && <div className="mt-4"><DealTimer seconds={secondsLeft} total={totalSeconds} sell={sell} /></div>}
                   </div>
                 </div>
-                <div className="px-4 pb-4">
-                  <p className="mb-2 text-[10px] tracking-[0.18em] text-[#84958F]">{asset} · {tfLabel}</p>
-                  {phase === 'live' && <DealTimer seconds={secondsLeft} total={totalSeconds} sell={sell} />}
-                </div>
-              </div>
-            )}
 
-            {phase === 'choice' && (
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => mark('win')} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.14em] text-[#04140e]">
-                  УГОДА ЗАЙШЛА
-                </button>
-                {cover < 3 ? (
-                  <button type="button" onClick={() => void startCover()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.12em] text-[#F5F7F6]">
-                    {COVER_LABEL[cover]}
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => mark('loss')} className="border border-rose-300/50 py-4 font-sharp text-sm tracking-[0.08em] text-rose-100">
-                    УГОДА НЕ ЗАЙШЛА
-                  </button>
-                )}
-              </div>
-            )}
-
-            {phase === 'won' && (
-              <div className="border border-[#00E58A]/40 bg-[#04110c] px-4 py-8 text-center">
-                <motion.svg viewBox="0 0 72 72" className="mx-auto h-16 w-16" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 16 }}>
-                  <motion.circle cx="36" cy="36" r="28" fill="none" stroke="#00E58A" strokeWidth="1.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45 }} />
-                  <motion.path d="M22 37.5 32 47 50 27" fill="none" stroke="#00E58A" strokeWidth="2.2" strokeLinecap="square" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: 0.3 }} />
-                </motion.svg>
-                <p className="font-sharp mt-4 text-3xl tracking-[0.12em] text-[#00E58A]">УГОДА ЗАЙШЛА</p>
-                <p className="mt-2 text-[11px] tracking-[0.22em] text-[#84958F]">додано в статистику</p>
-                <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-5 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
-              </div>
-            )}
-
-            {phase === 'loss' && (
-              <div className="border border-rose-300/30 bg-[#04110c] px-4 py-8 text-center">
-                <p className="font-sharp text-3xl tracking-[0.08em] text-rose-100">УГОДА НЕ ЗАЙШЛА</p>
-                <p className="mt-2 text-[11px] tracking-[0.22em] text-[#84958F]">додано в статистику</p>
-                <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="mt-5 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">Нове фото</button>
-              </div>
-            )}
-
-            {(phase === 'live' || phase === 'choice') && (
-              <>
-                <button type="button" onClick={() => setZoom(true)} className="relative block w-full overflow-hidden border border-white/10 bg-black">
-                  <img src={preview} alt="Фото з позначкою" className="max-h-56 w-full object-contain" />
-                  <PhotoMark report={report} />
-                </button>
-                {chartBars.length >= 6 && (
-                  <div className="overflow-hidden border border-white/10 bg-[#04110c]">
-                    <p className="px-3 pt-3 text-[10px] tracking-[0.18em] text-[#84958F]">ЗІ ЗНІМКА · {formatEntry(entry)}</p>
-                    <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-48" />
+                {phase === 'choice' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => mark('win')} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.12em] text-[#04140e]">УГОДА ЗАЙШЛА</button>
+                    {cover < 3 ? (
+                      <button type="button" onClick={() => void startCover()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">{COVER_LABEL[cover]}</button>
+                    ) : (
+                      <button type="button" onClick={() => mark('loss')} className="border border-rose-300/50 py-4 font-sharp text-sm tracking-[0.06em] text-rose-100">УГОДА НЕ ЗАЙШЛА</button>
+                    )}
                   </div>
                 )}
+
+                {chartBars.length >= 2 && entry != null && (
+                  <div className="overflow-hidden border border-white/10 bg-[#070d0b]">
+                    <p className="px-3 pt-3 text-[10px] tracking-[0.16em] text-[#84958F]">Реконструкція зі знімка · {formatEntry(entry)}</p>
+                    <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-72" marker={report.direction} />
+                  </div>
+                )}
+
+                <section className="space-y-3 border border-white/10 bg-[#070d0b] px-4 py-4">
+                  <p className="text-[10px] tracking-[0.28em] text-[#00E58A]">ДЕТАЛЬНИЙ АНАЛІЗ AI</p>
+                  <AnalysisBlock title="Структура ринку" items={report.factors.filter((factor) => factor.group === 'structure')} />
+                  <AnalysisBlock title="Свічковий аналіз" items={report.factors.filter((factor) => factor.group === 'candle')} />
+                  <div>
+                    <p className="text-sm text-[#F5F7F6]">Індикатори</p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#84958F]">Числа нижче пораховані з реконструйованих свічок знімка. Живої стрічки індикаторів тут немає.</p>
+                    <div className="mt-2 space-y-2">
+                      {report.indicators.map((item) => (
+                        <div key={item.name}>
+                          <p className="text-[11px] tracking-[0.12em] text-[#00E58A]">{item.name} · {item.value}</p>
+                          <p className="text-[12px] leading-relaxed text-[#84958F]">{item.note}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <AnalysisBlock title="Імпульс" items={report.factors.filter((factor) => factor.title === 'Імпульс')} />
+                  <AnalysisBlock title="Обґрунтування входу" items={report.factors.filter((factor) => factor.group === 'summary')} />
+                </section>
               </>
             )}
           </motion.div>

@@ -208,7 +208,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
             </motion.div>
           )}
           {tab === 'signals' && <SignalsPage journal={journal} onMarket={() => setTab('market')} />}
-          {tab === 'ai' && <AiSignalsModule assets={assets} onBack={() => setTab('home')} />}
+          {tab === 'ai' && <AiSignalsModule assets={assets} onBack={() => setTab('home')} onOpenStats={() => setTab('stats')} />}
           {tab === 'stats' && <StatsPage journal={journal} />}
           {tab === 'learn' && <LearnPage />}
           {tab === 'community' && <CommunityPage />}

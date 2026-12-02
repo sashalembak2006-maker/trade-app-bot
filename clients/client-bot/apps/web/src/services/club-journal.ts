@@ -9,6 +9,11 @@ export interface ClubTrade {
   result: ClubTradeResult;
   multiplier: number;
   at: string;
+  expiration?: string;
+  signaledAt?: string;
+  covers?: number;
+  analysisId?: string;
+  priceKnown?: boolean;
 }
 
 const KEY = 'damir-club-journal-v1';
@@ -30,6 +35,10 @@ export function readClubJournal(): ClubTrade[] {
 }
 
 export function recordClubTrade(trade: Omit<ClubTrade, 'id' | 'at'> & { at?: string }): ClubTrade {
+  if (trade.analysisId && (trade.result === 'win' || trade.result === 'loss')) {
+    const saved = read().find((item) => item.analysisId === trade.analysisId && (item.result === 'win' || item.result === 'loss'));
+    if (saved) return saved;
+  }
   const entry: ClubTrade = {
     ...trade,
     id: `tr_${Date.now()}`,
@@ -58,7 +67,7 @@ export type JournalPeriod = 'today' | 'yesterday' | 'all';
 
 export function clubJournalStats(items: ClubTrade[]) {
   const wins = items.filter((item) => item.result === 'win').length;
-  const covers = items.filter((item) => item.result === 'cover').length;
+  const covers = items.reduce((sum, item) => sum + (item.result === 'cover' ? 1 : item.covers ?? 0), 0);
   const losses = items.filter((item) => item.result === 'loss').length;
   const closed = wins + losses;
   return {

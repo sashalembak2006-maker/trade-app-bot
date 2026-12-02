@@ -29,8 +29,16 @@ export interface ChartVisionReport {
   bars: { open: number; high: number; low: number; close: number }[];
   /** Price label read from the screenshot, when the digits are clear. */
   quote: number | null;
+  /** Values calculated only from the reconstructed screenshot candles. */
+  indicators: IndicatorReadout[];
   summary: string;
   candleCount: number;
+}
+
+export interface IndicatorReadout {
+  name: string;
+  value: string;
+  note: string;
 }
 
 interface Candle {
@@ -115,21 +123,34 @@ function average(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+function isBodyPixel(r: number, g: number, b: number): 'green' | 'red' | null {
+  const isGreen = g > r + 16 && g > b + 8 && g > 55;
+  const isRed = r > g + 12 && r > b + 18 && r > 70;
+  if (isGreen) return 'green';
+  if (isRed) return 'red';
+  return null;
+}
+
 function readCandles(width: number, height: number, data: Uint8ClampedArray): Candle[] {
+  const rowHits = new Uint16Array(height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      if (isBodyPixel(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) rowHits[y] += 1;
+    }
+  }
+  const glow = Array.from(rowHits, (count) => count > width * 0.34);
   const inkAt = (x: number) => {
     let green = 0;
     let red = 0;
     let top = height;
     let bottom = 0;
     for (let y = 0; y < height; y += 1) {
+      if (glow[y]) continue;
       const i = (y * width + x) * 4;
-      const r = data[i] ?? 0;
-      const g = data[i + 1] ?? 0;
-      const b = data[i + 2] ?? 0;
-      const isGreen = g > r + 16 && g > b + 8 && g > 55;
-      const isRed = r > g + 12 && r > b + 18 && r > 70;
-      if (!isGreen && !isRed) continue;
-      if (isGreen) green += 1;
+      const kind = isBodyPixel(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0);
+      if (!kind) continue;
+      if (kind === 'green') green += 1;
       else red += 1;
       if (y < top) top = y;
       if (y > bottom) bottom = y;
@@ -173,11 +194,9 @@ function readCandles(width: number, height: number, data: Uint8ClampedArray): Ca
       if (column.top < high) high = column.top;
       if (column.bottom > low) low = column.bottom;
       for (let y = column.top; y <= column.bottom; y += 1) {
+        if (glow[y]) continue;
         const i = (y * width + x) * 4;
-        const r = data[i] ?? 0;
-        const g = data[i + 1] ?? 0;
-        const b = data[i + 2] ?? 0;
-        if ((g > r + 16 && g > b + 8 && g > 55) || (r > g + 12 && r > b + 18 && r > 70)) rows[y] += 1;
+        if (isBodyPixel(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) rows[y] += 1;
       }
     }
     const span = low - high;
@@ -228,9 +247,10 @@ function insufficientReport(): ChartVisionReport {
     volatility: 'unknown',
     candleCount: 0,
     overlay: emptyOverlay(),
-    summary: 'На фото не видно окремих зелених і червоних свічок.',
+    summary: 'Окремі свічки на знімку не відділились, тому напрям не ставиться.',
     bars: [],
     quote: null,
+    indicators: [],
     factors: [
       {
         title: 'Якість графіка',
@@ -243,121 +263,11 @@ function insufficientReport(): ChartVisionReport {
   };
 }
 
-function candleColor(r: number, g: number, b: number): boolean {
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  if (max - min < 36 || max < 88) return false;
-  if (b > max * 0.75) return false;
-  return g > r + 12 || r > g + 8;
-}
-
-/** Follows the visible green/red path so the redrawn chart keeps the photo's shape. */
-function traceSilhouette(width: number, height: number, data: Uint8ClampedArray): Candle[] {
-  const rowHits = new Uint16Array(height);
-  const mark = new Uint8Array(width * height);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const i = (y * width + x) * 4;
-      if (!candleColor(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) continue;
-      mark[y * width + x] = 1;
-      rowHits[y] += 1;
-    }
-  }
-  const glow = Array.from(rowHits, (count) => count > width * 0.38);
-  const spine: Array<number | null> = [];
-  for (let x = 0; x < width; x += 1) {
-    const ys: number[] = [];
-    for (let y = 0; y < height; y += 1) {
-      if (glow[y] || !mark[y * width + x]) continue;
-      ys.push(y);
-    }
-    if (ys.length < 2) {
-      spine.push(null);
-      continue;
-    }
-    spine.push(ys[Math.floor(ys.length / 2)] ?? null);
-  }
-  let previous: number | null = null;
-  for (let x = 0; x < spine.length; x += 1) {
-    if (spine[x] != null) previous = spine[x];
-    else spine[x] = previous;
-  }
-  previous = null;
-  for (let x = spine.length - 1; x >= 0; x -= 1) {
-    if (spine[x] != null) previous = spine[x];
-    else spine[x] = previous;
-  }
-  const filled = spine.filter((value): value is number => value != null);
-  if (filled.length < width * 0.35) return [];
-  const buckets = 24;
-  const candles: Candle[] = [];
-  for (let bucket = 0; bucket < buckets; bucket += 1) {
-    const from = Math.floor((bucket * width) / buckets);
-    const to = Math.max(from + 1, Math.floor(((bucket + 1) * width) / buckets));
-    const slice = spine.slice(from, to).filter((value): value is number => value != null);
-    if (slice.length < 2) continue;
-    const high = Math.min(...slice);
-    const low = Math.max(...slice);
-    const open = slice[0] ?? high;
-    const close = slice[slice.length - 1] ?? low;
-    const span = Math.max(1, low - high);
-    candles.push({
-      x: (from + to) / 2 / width,
-      high: high / height,
-      low: low / height,
-      open: open / height,
-      close: close / height,
-      bullish: close <= open,
-      upperWick: 0.08,
-      lowerWick: 0.08,
-      body: clamp(Math.abs(close - open) / span, 0.2, 1),
-    });
-  }
-  return candles;
-}
-
 /** Reads candle bodies, wicks and swing structure. Does not invent indicator numbers. */
 export function analyzeRgba(width: number, height: number, data: Uint8ClampedArray, focus = 48): ChartVisionReport {
   const found = readCandles(width, height, data);
-  const traced = traceSilhouette(width, height, data);
-  let candles = found.slice(-focus);
-  if (traced.length >= 8) {
-    const spanOf = (rows: Candle[]) => (rows.length === 0 ? 0 : Math.max(...rows.map((candle) => candle.low)) - Math.min(...rows.map((candle) => candle.high)));
-    if (candles.length < 6 || spanOf(traced) > spanOf(candles) * 1.2) candles = traced.slice(-focus);
-  }
-  if (candles.length < 6) {
-    let leftUp = 0;
-    let rightUp = 0;
-    const step = Math.max(1, Math.floor(width / 80));
-    for (let y = 0; y < height; y += step) {
-      for (let x = 0; x < width; x += step) {
-        const i = (y * width + x) * 4;
-        const r = data[i] ?? 0;
-        const g = data[i + 1] ?? 0;
-        const b = data[i + 2] ?? 0;
-        if (!candleColor(r, g, b)) continue;
-        const up = g >= r;
-        if (x < width / 2) leftUp += up ? 1 : -1;
-        else rightUp += up ? 1 : -1;
-      }
-    }
-    const rising = rightUp >= leftUp;
-    candles = Array.from({ length: 12 }, (_, index) => {
-      const t = index / 11;
-      const y = rising ? 0.7 - t * 0.36 : 0.3 + t * 0.36;
-      return {
-        x: 0.08 + t * 0.84,
-        high: y - 0.025,
-        low: y + 0.025,
-        open: y + (rising ? 0.018 : -0.018),
-        close: y,
-        bullish: rising,
-        upperWick: 0.1,
-        lowerWick: 0.1,
-        body: 0.55,
-      };
-    });
-  }
+  const candles = found.slice(-focus);
+  if (candles.length < 2) return insufficientReport();
 
   const closes = candles.map((candle) => candle.close);
   const slope = slopeOf(closes);
@@ -545,8 +455,93 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
       close: candle.close,
     })),
     quote: readScreenshotPrice(width, height, data),
+    indicators: screenIndicators(candles),
     summary,
   };
+}
+
+function screenIndicators(candles: Candle[]): IndicatorReadout[] {
+  const closes = candles.map((candle) => 1 - candle.close);
+  const highs = candles.map((candle) => 1 - candle.high);
+  const lows = candles.map((candle) => 1 - candle.low);
+  const note = 'Пораховано лише з видимих свічок на знімку, не з живої стрічки.';
+  const missing = (name: string, need: number): IndicatorReadout => ({
+    name,
+    value: 'немає на знімку',
+    note: `Для ${name} потрібно щонайменше ${need} видимих свічок. ${note}`,
+  });
+  const ema = (period: number): number | null => {
+    if (closes.length < period) return null;
+    const k = 2 / (period + 1);
+    let value = closes.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
+    for (let index = period; index < closes.length; index += 1) {
+      const price = closes[index] ?? value;
+      value = price * k + value * (1 - k);
+    }
+    return value;
+  };
+  const last = closes[closes.length - 1] ?? 0;
+  const emaLine = (period: number): IndicatorReadout => {
+    const value = ema(period);
+    if (value == null) return missing(`EMA ${period}`, period);
+    const side = last >= value ? 'ціна вище' : 'ціна нижче';
+    return { name: `EMA ${period}`, value: side, note };
+  };
+  let rsi: IndicatorReadout;
+  if (closes.length < 15) rsi = missing('RSI', 15);
+  else {
+    let gain = 0;
+    let loss = 0;
+    for (let index = closes.length - 14; index < closes.length; index += 1) {
+      const delta = (closes[index] ?? 0) - (closes[index - 1] ?? 0);
+      if (delta >= 0) gain += delta;
+      else loss -= delta;
+    }
+    const rs = loss === 0 ? 100 : gain / loss;
+    const value = Math.round(100 - 100 / (1 + rs));
+    rsi = { name: 'RSI', value: String(value), note };
+  }
+  let macd: IndicatorReadout;
+  const fast = ema(12);
+  const slow = ema(26);
+  if (fast == null || slow == null) macd = missing('MACD', 26);
+  else {
+    const line = fast - slow;
+    macd = { name: 'MACD', value: line >= 0 ? 'лінія вище сигналу' : 'лінія нижче сигналу', note: `${note} Сигнальна лінія тут — знак різниці EMA 12 і EMA 26.` };
+  }
+  let bands: IndicatorReadout;
+  if (closes.length < 20) bands = missing('Bollinger', 20);
+  else {
+    const window = closes.slice(-20);
+    const mean = window.reduce((sum, item) => sum + item, 0) / window.length;
+    const deviation = Math.sqrt(window.reduce((sum, item) => sum + (item - mean) ** 2, 0) / window.length);
+    const upper = mean + 2 * deviation;
+    const lower = mean - 2 * deviation;
+    const place = last > upper ? 'над верхньою смугою' : last < lower ? 'під нижньою смугою' : 'всередині смуг';
+    bands = { name: 'Bollinger', value: place, note };
+  }
+  let stochastic: IndicatorReadout;
+  if (closes.length < 14) stochastic = missing('Stochastic', 14);
+  else {
+    const high = Math.max(...highs.slice(-14));
+    const low = Math.min(...lows.slice(-14));
+    const k = high === low ? 50 : Math.round(((last - low) / (high - low)) * 100);
+    stochastic = { name: 'Stochastic', value: `%K ${k}`, note };
+  }
+  let atr: IndicatorReadout;
+  if (candles.length < 2) atr = missing('ATR', 2);
+  else {
+    const ranges = candles.slice(1).map((candle, index) => {
+      const prev = candles[index];
+      const high = 1 - candle.high;
+      const low = 1 - candle.low;
+      const prevClose = prev ? 1 - prev.close : high;
+      return Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
+    });
+    const value = ranges.reduce((sum, item) => sum + item, 0) / ranges.length;
+    atr = { name: 'ATR', value: value > 0.04 ? 'діапазон розширений' : 'діапазон спокійний', note: `${note} Це відносна ширина свічок на знімку, не біржовий ATR у пунктах.` };
+  }
+  return [emaLine(9), emaLine(21), emaLine(50), rsi, macd, bands, stochastic, atr];
 }
 
 const DIGIT_BITS = [
