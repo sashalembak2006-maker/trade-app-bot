@@ -6,6 +6,7 @@ import bridgeRoutes from './routes/bridge.js';
 import collectorRoutes from './routes/collector.js';
 import botAdminRoutes from './routes/bot-admin.js';
 import ticksRoutes from './routes/ticks.js';
+import candleRoutes from './routes/candles.js';
 import { getMarketStatus, getMarketMode, setMarketMode, isRuntimeModeSwitchAllowed } from './market.js';
 import { getPublicMarketStatus } from './services/public-market-status.js';
 import { getBridgeMonitorSnapshot } from './services/bridge-status.js';
@@ -50,6 +51,7 @@ router.use('/bridge', bridgeRoutes);
 router.use('/collector', collectorRoutes);
 router.use('/bot-admin', botAdminRoutes);
 router.use('/', ticksRoutes);
+router.use('/', candleRoutes);
 router.use('/', userRoutes);
 router.use('/admin', adminRoutes);
 

@@ -110,6 +110,11 @@ export class MarketTickStore {
     }
   }
 
+  /** Ticks that arrived from a live Pocket Option source. Catalog and synthetic prices are excluded. */
+  liveHistory(symbol: string): MarketTick[] {
+    return (this.ticks.get(symbol) ?? []).filter((tick) => tick.live === true);
+  }
+
   query(symbol: string, sinceMs: number): TickQueryResult {
     const list = this.ticks.get(symbol) ?? [];
     const cutoff = sinceMs > 0 ? sinceMs : 0;

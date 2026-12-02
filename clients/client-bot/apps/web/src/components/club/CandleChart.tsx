@@ -1,0 +1,109 @@
+import { useEffect, useRef } from 'react';
+import { ColorType, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
+import type { CandleBar } from '../../services/market-candles';
+
+function digits(price: number): number {
+  if (price >= 1000) return 2;
+  if (price >= 50) return 3;
+  if (price >= 5) return 4;
+  return 5;
+}
+
+export function CandleChart({ bars, resetKey }: { bars: CandleBar[]; resetKey: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const fitted = useRef(false);
+  const lastCount = useRef(0);
+
+  useEffect(() => {
+    fitted.current = false;
+  }, [resetKey]);
+
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    const chart = createChart(node, {
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: '#06140F' },
+        textColor: '#84958F',
+        attributionLogo: false,
+      },
+      grid: {
+        vertLines: { color: 'rgba(0, 229, 138, 0.08)' },
+        horzLines: { color: 'rgba(0, 229, 138, 0.08)' },
+      },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.12)' },
+      timeScale: {
+        borderColor: 'rgba(255,255,255,0.12)',
+        timeVisible: true,
+        secondsVisible: true,
+      },
+      crosshair: { vertLine: { color: 'rgba(0,229,138,0.35)' }, horzLine: { color: 'rgba(0,229,138,0.35)' } },
+      handleScroll: true,
+      handleScale: true,
+      localization: {
+        timeFormatter: (time: number) => new Date(time * 1000).toLocaleTimeString('uk-UA', {
+          timeZone: 'Europe/Prague',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+      },
+    });
+    const series = chart.addCandlestickSeries({
+      upColor: '#00E58A',
+      downColor: '#fb7185',
+      borderUpColor: '#00E58A',
+      borderDownColor: '#fb7185',
+      wickUpColor: '#00E58A',
+      wickDownColor: '#fb7185',
+      priceLineColor: '#00E58A',
+      lastValueVisible: true,
+      priceLineVisible: true,
+    });
+    chartRef.current = chart;
+    seriesRef.current = series;
+    return () => {
+      chart.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    const chart = chartRef.current;
+    if (!series || !chart) return;
+    const price = bars[bars.length - 1]?.close ?? 1;
+    series.applyOptions({
+      priceFormat: { type: 'price', precision: digits(price), minMove: 10 ** -digits(price) },
+    });
+    const data = bars.map((bar) => ({
+      time: bar.time as UTCTimestamp,
+      open: bar.open,
+      high: bar.high,
+      low: bar.low,
+      close: bar.close,
+    }));
+    if (data.length === 0) {
+      series.setData([]);
+      fitted.current = false;
+      lastCount.current = 0;
+      return;
+    }
+    const grew = data.length !== lastCount.current;
+    if (!fitted.current || grew) {
+      series.setData(data);
+      if (!fitted.current) chart.timeScale().fitContent();
+      fitted.current = true;
+      lastCount.current = data.length;
+      return;
+    }
+    const last = data[data.length - 1];
+    if (last) series.update(last);
+  }, [bars]);
+
+  return <div ref={host} className="h-80 w-full" />;
+}
