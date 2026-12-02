@@ -1,10 +1,9 @@
 import { motion } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/translations';
-import { AssetTicker } from '../ui/AssetTicker';
 
 export function Header() {
-  const { language, searchQuery, setSearchQuery, setLanguage, setShowVipModal, accessStatus } = useAppStore();
+  const { language, searchQuery, setSearchQuery, setLanguage, accessStatus } = useAppStore();
   const t = useT(language);
 
   return (
@@ -27,14 +26,6 @@ export function Header() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setShowVipModal(true)}
-            className="btn-gold rounded-xl px-3 py-1.5 text-[10px] font-extrabold"
-          >
-            👑 VIP ДОСТУП
-          </motion.button>
           <button
             type="button"
             onClick={() => setLanguage(language === 'uk' ? 'en' : 'uk')}
@@ -61,7 +52,6 @@ export function Header() {
         />
       </div>
 
-      <AssetTicker />
     </motion.header>
   );
 }

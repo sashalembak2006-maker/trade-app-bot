@@ -75,8 +75,8 @@ export function ActivesSection() {
       <div className="space-y-2">
         {filtered.length === 0 && (
           <div className="rounded-2xl border border-dashed border-prime-gold/15 bg-black/30 px-4 py-8 text-center">
-            <p className="text-sm font-semibold text-slate-400">{t.noAssetsYet}</p>
-            <p className="mt-2 text-[11px] text-slate-600">{t.bridgeNotConnectedHint}</p>
+            <p className="text-sm font-semibold text-slate-300">{t.noAssetsYet}</p>
+            <p className="mt-2 text-[11px] text-slate-500">Список оновиться автоматично.</p>
           </div>
         )}
         {filtered.map((a, i) => (
