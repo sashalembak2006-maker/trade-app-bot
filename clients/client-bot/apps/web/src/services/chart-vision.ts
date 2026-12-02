@@ -25,6 +25,8 @@ export interface ChartVisionReport {
     lower: number;
     arrowX: number;
   };
+  /** Image-space OHLC, y grows downward. Used to redraw the candles that were actually seen. */
+  bars: { open: number; high: number; low: number; close: number }[];
   summary: string;
   candleCount: number;
 }
@@ -225,6 +227,7 @@ function insufficientReport(): ChartVisionReport {
     candleCount: 0,
     overlay: emptyOverlay(),
     summary: 'На фото не видно окремих зелених і червоних свічок.',
+    bars: [],
     factors: [
       {
         title: 'Якість графіка',
@@ -422,6 +425,12 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
       lower: rangeLow,
       arrowX: last.x,
     },
+    bars: candles.map((candle) => ({
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close,
+    })),
     summary,
   };
 }
