@@ -425,7 +425,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                 {item.thumb ? <img src={item.thumb} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <div className="h-16 w-16 rounded-xl bg-black/40" />}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-sm text-[#F5F7F6]">{item.asset}</p>
+                    <p className="truncate font-sans text-sm font-bold tracking-[0.02em] text-[#F5F7F6]">{item.asset}</p>
                     <p className={`text-[11px] ${item.direction === 'SELL' ? 'text-rose-300' : 'text-[#00E58A]'}`}>
                       {item.direction === 'SELL' ? 'Вниз' : item.direction === 'BUY' ? 'Вгору' : 'Без угоди'}
                       {item.strength != null ? ` · ${item.strength}%` : ''}
@@ -469,13 +469,13 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             <button type="button" onClick={() => setPairOpen(true)} className="flex w-full items-center justify-between rounded-[24px] border border-white/10 bg-[#06140F] px-4 py-4 text-left">
               <span>
                 <span className="block text-[10px] uppercase tracking-[0.16em] text-[#84958F]">Пара на фото</span>
-                <span className="mt-1 block font-serif text-xl text-[#F5F7F6]">{asset}</span>
+                <span className="mt-1 block font-sans text-xl font-bold tracking-[0.03em] text-[#F5F7F6]">{asset}</span>
               </span>
               <span className="rounded-full border border-[#00E58A]/40 px-3 py-1 text-[11px] text-[#00E58A]">Змінити</span>
             </button>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {FEATURED.map((symbol) => (
-                <button key={symbol} type="button" onClick={() => setAsset(symbol)} className={`shrink-0 rounded-full px-3 py-2 text-[11px] ${asset === symbol ? 'bg-[#00E58A] text-[#04140e]' : 'bg-[#06140F] text-[#84958F]'}`}>
+                <button key={symbol} type="button" onClick={() => setAsset(symbol)} className={`shrink-0 rounded-full px-3 py-2 font-sans text-[11px] font-bold tracking-[0.02em] ${asset === symbol ? 'bg-[#00E58A] text-[#04140e]' : 'bg-[#06140F] text-[#84958F]'}`}>
                   {symbol.replace(' OTC', '')}
                 </button>
               ))}
@@ -554,7 +554,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   {phase === 'won' ? 'УГОДА ЗАЙШЛА' : 'УГОДА НЕ ЗАЙШЛА'}
                 </p>
                 <p className="mt-2 text-[11px] tracking-[0.2em] text-[#84958F]">Результат додано до статистики</p>
-                <p className="mt-4 text-sm text-[#F5F7F6]">{asset} · {sell ? 'Вниз' : 'Вгору'} · {shownPrice != null ? formatEntry(shownPrice) : ''}</p>
+                <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? 'Вниз' : 'Вгору'} · {shownPrice != null ? formatEntry(shownPrice) : ''}</p>
                 {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">Перекриттів: {cover}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">НОВИЙ АНАЛІЗ</button>
@@ -568,7 +568,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   <div className="px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-[10px] tracking-[0.22em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
+                        <p className={cover > 0 ? 'text-[10px] tracking-[0.22em] text-[#84958F]' : 'font-sans text-[13px] font-bold tracking-[0.04em] text-[#F5F7F6]'}>{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
                         <p className="mt-1 text-[10px] tracking-[0.14em] text-[#84958F]">Ринок</p>
                         <motion.p
                           initial={{ opacity: 0, y: 6 }}
@@ -647,7 +647,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             <div className="mt-3 max-h-[52vh] space-y-1 overflow-y-auto px-3 pb-4">
               {filtered.map((symbol) => (
                 <button key={symbol} type="button" onClick={() => { setAsset(symbol); setPairOpen(false); setQuery(''); }} className={`flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left text-sm ${symbol === asset ? 'bg-[#00E58A]/15 text-[#00E58A]' : 'text-[#F5F7F6]'}`}>
-                  <span>{symbol}</span>
+                  <span className="font-sans font-bold tracking-[0.02em]">{symbol}</span>
                   {symbol === asset && <span>✓</span>}
                 </button>
               ))}
