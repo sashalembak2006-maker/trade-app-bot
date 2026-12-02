@@ -11,6 +11,9 @@ import { timeframeToMs } from '../../utils/signal-settlement';
 const FEATURED = ['EUR/USD OTC', 'GBP/USD OTC', 'USD/JPY OTC', 'AUD/USD OTC', 'EUR/GBP OTC', 'BTC/USD OTC', 'GOLD OTC'];
 
 const TIMEFRAMES = [
+  { id: '5s', label: '5 сек' },
+  { id: '15s', label: '15 сек' },
+  { id: '30s', label: '30 сек' },
   { id: '1m', label: '1 хв' },
   { id: '5m', label: '5 хв' },
   { id: '15m', label: '15 хв' },
@@ -117,6 +120,11 @@ function dealStrength(report: ChartVisionReport): number {
   return 80;
 }
 
+function isChartImage(file: File): boolean {
+  if (file.type.startsWith('image/')) return true;
+  return /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name);
+}
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -216,6 +224,8 @@ function DealTimer({ seconds, total, sell }: { seconds: number; total: number; s
 export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset[]; onBack: () => void; onOpenStats?: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
+  const applyFileRef = useRef<(file: File) => void>(() => {});
+  const [dragOver, setDragOver] = useState(false);
   const [screen, setScreen] = useState<Screen>('invite');
   const [pairOpen, setPairOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -289,9 +299,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
 
   const onFile = (next: File | null) => {
     if (!next) return;
-    const okType = ['image/jpeg', 'image/png', 'image/webp'].includes(next.type) || next.type === '';
-    if (!okType) {
-      setError('Потрібне фото JPG, PNG або WEBP.');
+    if (!isChartImage(next)) {
+      setError('Потрібне фото: файл JPG, PNG, WEBP або вставка з буфера.');
       return;
     }
     if (next.size > MAX_BYTES) {
@@ -307,6 +316,28 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     setPhase('live');
     setScreen('invite');
   };
+  applyFileRef.current = onFile;
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (!item.type.startsWith('image/')) continue;
+        const blob = item.getAsFile();
+        if (!blob) continue;
+        event.preventDefault();
+        const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        applyFileRef.current(new File([blob], `chart-${Date.now()}.${ext}`, { type: blob.type || 'image/png' }));
+        return;
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
 
   const runScan = async (title: string, waitMs: number) => {
     setScanTitle(title);
@@ -376,6 +407,13 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
       priceKnown: entry != null,
     });
     setPhase(kind === 'win' ? 'won' : 'loss');
+    if (kind === 'win') {
+      if (preview) URL.revokeObjectURL(preview);
+      setFile(null);
+      setPreview(null);
+      setZoom(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
   };
 
   const startCover = async () => {
@@ -446,24 +484,40 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             </div>
 
             {!preview ? (
-              <button type="button" onClick={() => inputRef.current?.click()} className="relative w-full overflow-hidden rounded-[28px] border border-[#00E58A]/35 bg-[#06140F] px-5 py-10 text-center shadow-[0_0_40px_rgba(0,229,138,0.08)]">
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                onDragEnter={(event) => { event.preventDefault(); setDragOver(true); }}
+                onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(event) => { event.preventDefault(); setDragOver(false); onFile(event.dataTransfer.files?.[0] ?? null); }}
+                className={`relative w-full overflow-hidden rounded-[28px] border bg-[#06140F] px-5 py-10 text-center shadow-[0_0_40px_rgba(0,229,138,0.08)] ${dragOver ? 'border-[#00E58A]' : 'border-[#00E58A]/35'}`}
+              >
                 <motion.span className="pointer-events-none absolute inset-3 rounded-[22px] border border-[#00E58A]/25" animate={{ opacity: [0.35, 0.9, 0.35] }} transition={{ duration: 2.4, repeat: Infinity }} />
                 <span className="relative mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#00E58A]/40 bg-[#00E58A]/10 text-2xl text-[#00E58A]">↑</span>
                 <p className="relative mt-4 font-serif text-xl text-[#F5F7F6]">Надіслати фото</p>
+                <p className="relative mt-1 text-[12px] text-[#84958F]">Файл, Ctrl+V або перетягни сюди</p>
                 <p className="relative mt-1 text-[12px] text-[#84958F]">JPG, PNG або WEBP · до 10 МБ</p>
               </button>
             ) : (
-              <div className="overflow-hidden rounded-[28px] border border-[#00E58A]/30 bg-[#06140F] shadow-[0_0_32px_rgba(0,229,138,0.12)]">
+              <div
+                className={`overflow-hidden rounded-[28px] border bg-[#06140F] shadow-[0_0_32px_rgba(0,229,138,0.12)] ${dragOver ? 'border-[#00E58A]' : 'border-[#00E58A]/30'}`}
+                onDragEnter={(event) => { event.preventDefault(); setDragOver(true); }}
+                onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(event) => { event.preventDefault(); setDragOver(false); onFile(event.dataTransfer.files?.[0] ?? null); }}
+              >
                 <button type="button" onClick={() => setZoom(true)} className="block w-full">
                   <img src={preview} alt="Фото графіка" className="max-h-72 w-full bg-black/50 object-contain" />
                 </button>
                 <div className="flex gap-2 p-3">
-                  <button type="button" onClick={() => inputRef.current?.click()} className="flex-1 rounded-2xl border border-white/10 py-2.5 text-xs text-[#F5F7F6]">Інше фото</button>
+                  <button type="button" onClick={() => inputRef.current?.click()} className="flex-1 rounded-2xl border border-white/10 py-2.5 text-xs text-[#F5F7F6]">Інший файл</button>
                   <button type="button" onClick={clearPhoto} className="flex-1 rounded-2xl border border-white/10 py-2.5 text-xs text-rose-200">Прибрати</button>
                 </div>
+                <p className="px-3 pb-3 text-center text-[11px] text-[#84958F]">Ctrl+V замінить це фото</p>
               </div>
             )}
-            <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => onFile(event.target.files?.[0] ?? null)} />
+            <input ref={inputRef} type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp" className="hidden" onChange={(event) => { onFile(event.target.files?.[0] ?? null); event.target.value = ''; }} />
             {error && <p className="text-xs text-rose-300">{error}</p>}
 
             <button type="button" onClick={() => setPairOpen(true)} className="flex w-full items-center justify-between rounded-[24px] border border-white/10 bg-[#06140F] px-4 py-4 text-left">
@@ -485,7 +539,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Час угоди</p>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {TIMEFRAMES.map((item) => (
-                  <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`border py-2.5 font-sharp text-[13px] tracking-[0.08em] ${timeframe === item.id ? 'border-[#00E58A] bg-[#00E58A]/10 text-[#00E58A] shadow-[0_0_16px_rgba(0,229,138,0.16)]' : 'border-white/10 text-[#84958F]'}`}>
+                  <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`border py-2.5 font-sharp text-[12px] tracking-[0.04em] ${timeframe === item.id ? 'border-[#00E58A] bg-[#00E58A]/10 text-[#00E58A] shadow-[0_0_16px_rgba(0,229,138,0.16)]' : 'border-white/10 text-[#84958F]'}`}>
                     {item.label}
                   </button>
                 ))}
