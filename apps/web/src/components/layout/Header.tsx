@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/translations';
+import { LANGUAGE_FLAGS, nextAppLanguage } from '../../i18n/language';
+import { api } from '../../services/api';
 import { AssetTicker } from '../ui/AssetTicker';
 
 export function Header() {
@@ -24,14 +26,19 @@ export function Header() {
             onClick={() => setShowVipModal(true)}
             className="btn-gold rounded-xl px-3 py-1.5 text-[10px] font-extrabold"
           >
-            👑 VIP ДОСТУП
+            👑 {t.vip}
           </motion.button>
           <button
             type="button"
-            onClick={() => setLanguage(language === 'uk' ? 'en' : 'uk')}
+            onClick={() => {
+              const next = nextAppLanguage(language);
+              const previous = language;
+              setLanguage(next);
+              void api.setLanguage(next).catch(() => setLanguage(previous));
+            }}
             className="glass rounded-lg px-2 py-1.5 text-[10px] font-bold text-prime-gold"
           >
-            {language === 'uk' ? '🇺🇦' : '🇬🇧'}
+            {LANGUAGE_FLAGS[language]}
           </button>
         </div>
       </div>

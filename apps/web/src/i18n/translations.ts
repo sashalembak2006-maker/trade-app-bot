@@ -1,4 +1,5 @@
 import type { Language } from '../types';
+import { ru } from './ru';
 
 const t = {
   uk: {
@@ -261,6 +262,13 @@ const t = {
   },
 } as const;
 
-export function useT(lang: Language) {
+type CopyShape = {
+  [K in keyof typeof t.uk]: typeof t.uk[K] extends readonly string[] ? readonly string[] : string;
+};
+
+const ruCopy = ru satisfies CopyShape;
+
+export function useT(lang: Language): CopyShape {
+  if (lang === 'ru') return ruCopy;
   return t[lang];
 }

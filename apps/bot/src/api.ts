@@ -59,6 +59,7 @@ export type SyncedUser = {
   firstName?: string;
   username?: string;
   platformAccountId?: string;
+  language?: string;
 };
 
 export async function syncUser(
@@ -80,6 +81,27 @@ export async function syncUser(
           lastName: profile.last_name,
           username: profile.username,
         }),
+      },
+      5000,
+    );
+    if (!res.ok) return null;
+    return res.json() as Promise<SyncedUser>;
+  } catch {
+    return null;
+  }
+}
+
+export async function setUserLanguage(telegramId: number, language: string): Promise<SyncedUser | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `${apiUrl}/api/language`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-telegram-id': String(telegramId),
+        },
+        body: JSON.stringify({ language }),
       },
       5000,
     );

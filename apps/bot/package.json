@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/channels.test.ts src/copy.test.ts",
     "start": "node dist/index.js"
   },
   "dependencies": {

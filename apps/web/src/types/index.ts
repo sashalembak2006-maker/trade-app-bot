@@ -17,7 +17,7 @@ export type SignalStatus =
   | 'COVER_LOSS';
 export type MartingaleMultiplier = 1 | 2 | 4;
 export type TrendDirection = 'up' | 'down' | 'sideways';
-export type Language = 'uk' | 'en';
+export type Language = 'uk' | 'ru' | 'en';
 
 export interface Asset {
   id: string;

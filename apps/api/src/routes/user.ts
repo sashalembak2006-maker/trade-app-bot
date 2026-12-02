@@ -73,6 +73,7 @@ async function ensureUser(
       lastName,
       username,
       status: 'guest',
+      language: '',
     },
   });
   res.locals.user = user;
@@ -125,6 +126,23 @@ router.get('/access-status', async (req, res) => {
     hasLimitedAccess: hasLimitedAccess(user),
     hasSignalAccess: hasSignalAccess(user),
   });
+});
+
+const BOT_LANGUAGES = new Set(['uk', 'ru', 'en', 'pl', 'de', 'es', 'pt', 'tr', 'fr', 'it']);
+
+router.post('/language', async (req, res) => {
+  const user = await ensureUser(req, res);
+  if (!user) return res.status(401).json({ error: 'Telegram user required' });
+  const language = String(req.body?.language ?? '').trim().toLowerCase();
+  if (!BOT_LANGUAGES.has(language)) {
+    return res.status(400).json({ error: 'Unsupported language' });
+  }
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { language },
+  });
+  res.locals.user = updated;
+  res.json(serializeUser(updated));
 });
 
 /** Silent profile sync from Telegram — does not change access status */

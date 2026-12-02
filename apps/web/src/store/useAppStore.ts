@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Asset, SignalResult, Language, AssetCategory, TradeSettlement, MartingaleMultiplier, SignalStatus } from '../types';
+import { resolveAppLanguage } from '../i18n/language';
 
 function isPlausiblePrice(price: number): boolean {
   return Number.isFinite(price) && price > 0 && price < 1_000_000;
@@ -62,8 +63,13 @@ interface AppState {
   setSignalError: (e: string | null) => void;
 }
 
+function initialLanguage(): Language {
+  if (typeof window === 'undefined') return 'uk';
+  return resolveAppLanguage(new URLSearchParams(window.location.search).get('lang')) ?? 'uk';
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
-  language: 'uk',
+  language: initialLanguage(),
   searchQuery: '',
   assets: [],
   selectedAsset: null,
