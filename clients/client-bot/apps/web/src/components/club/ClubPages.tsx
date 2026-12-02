@@ -96,7 +96,7 @@ export function SignalsPage({ journal, assets, onMarket, onAi, onPick }: { journ
                 <button key={asset.id} type="button" onClick={() => onPick(asset)} className="shrink-0 border border-[#00E58A]/30 bg-[#06140F] px-3 py-2 text-left shadow-[0_0_16px_rgba(0,229,138,0.08)]">
                   <p className="font-sans text-[11px] font-bold tracking-[0.02em] text-[#F5F7F6]">{asset.symbol.replace(' OTC', '')}</p>
                   <p className="mt-1 text-[10px] text-[#00E58A]">{asset.payout > 0 ? `${asset.payout}%` : copy.pairWord}</p>
-                  <p className="mt-1 text-[11px] text-[#F5F7F6]">{asset.price?.toLocaleString(language === 'en' ? 'en-GB' : language === 'ru' ? 'ru-RU' : 'uk-UA', { maximumFractionDigits: 5 })}</p>
+                  <p className="mt-1 text-[11px] text-[#F5F7F6]">{asset.price?.toLocaleString(language === 'en' ? 'en-GB' : language === 'ru' ? 'ru-RU' : language === 'hi' ? 'hi-IN' : 'uk-UA', { maximumFractionDigits: 5 })}</p>
                 </button>
               ))}
             </div>

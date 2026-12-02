@@ -5,8 +5,13 @@ import { glidePrice } from '../utils/smooth-quote';
 
 function storedLanguage(): Language {
   try {
+    const fromUrl = new URLSearchParams(window.location.search).get('lang');
+    if (fromUrl === 'en' || fromUrl === 'ru' || fromUrl === 'uk' || fromUrl === 'hi') {
+      localStorage.setItem('damir-lang', fromUrl);
+      return fromUrl;
+    }
     const value = localStorage.getItem('damir-lang');
-    if (value === 'en' || value === 'ru' || value === 'uk') return value;
+    if (value === 'en' || value === 'ru' || value === 'uk' || value === 'hi') return value;
   } catch {
     /* private mode */
   }

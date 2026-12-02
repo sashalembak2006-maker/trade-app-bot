@@ -391,5 +391,6 @@ const t = {
 } as const;
 
 export function useT(lang: Language) {
+  if (lang === 'hi') return t.en as unknown as typeof t.uk;
   return t[lang];
 }

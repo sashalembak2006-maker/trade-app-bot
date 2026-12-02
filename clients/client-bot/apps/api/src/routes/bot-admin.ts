@@ -120,6 +120,17 @@ async function findUserByTelegramId(telegramId: string) {
   return prisma.user.findUnique({ where: { telegramId: BigInt(telegramId) } });
 }
 
+router.post('/users/:telegramId/language', async (req, res) => {
+  const language = String(req.body?.language ?? '');
+  if (!['uk', 'ru', 'en', 'hi'].includes(language)) {
+    return res.status(400).json({ error: 'Unknown language' });
+  }
+  const user = await findUserByTelegramId(req.params.telegramId);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  const updated = await prisma.user.update({ where: { id: user.id }, data: { language } });
+  res.json(serializeUser(updated));
+});
+
 router.post('/users/:telegramId/invite', async (req, res) => {
   const user = await findUserByTelegramId(req.params.telegramId);
   if (!user) return res.status(404).json({ error: 'User not found' });

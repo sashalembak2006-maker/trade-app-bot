@@ -59,7 +59,12 @@ export type SyncedUser = {
   firstName?: string;
   username?: string;
   platformAccountId?: string;
+  language?: string;
 };
+
+export async function setUserLanguage(telegramId: string, language: string) {
+  return apiCall(`/users/${telegramId}/language`, 'POST', { language });
+}
 
 export async function syncUser(
   telegramId: number,

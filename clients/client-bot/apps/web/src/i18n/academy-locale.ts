@@ -14,7 +14,7 @@ interface LessonPack {
   quiz: LessonQuiz[];
 }
 
-const packs: Record<string, Record<Language, LessonPack>> = {
+const packs: Record<string, Record<'uk' | 'en' | 'ru', LessonPack>> = {
   pocket: {
     uk: {
       kicker: 'Урок 1',
@@ -211,7 +211,8 @@ const packs: Record<string, Record<Language, LessonPack>> = {
 };
 
 export function academyView(lesson: AcademyLesson, language: Language) {
-  const pack = packs[lesson.id]?.[language];
+  const row = packs[lesson.id];
+  const pack = language === 'hi' ? row?.en : row?.[language];
   return {
     kicker: pack?.kicker ?? lesson.kicker,
     title: language === 'uk' || !pack ? lesson.title : pack.title,

@@ -6,6 +6,7 @@ const OPTIONS: { id: Language; label: string; flag: string }[] = [
   { id: 'uk', label: 'Українська', flag: '🇺🇦' },
   { id: 'en', label: 'English', flag: '🇬🇧' },
   { id: 'ru', label: 'Русский', flag: '🇷🇺' },
+  { id: 'hi', label: 'हिन्दी', flag: '🇮🇳' },
 ];
 
 export function LanguageSwitch({

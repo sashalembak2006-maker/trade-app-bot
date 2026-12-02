@@ -3,8 +3,9 @@ import { existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Bot, InlineKeyboard, InputFile, type Context } from 'grammy';
-import { syncUser, claimDeposit, inviteUser, type SyncedUser } from './api.js';
+import { syncUser, claimDeposit, inviteUser, setUserLanguage, type SyncedUser } from './api.js';
 import { isAdmin, registerAdminHandlers } from './admin.js';
+import { LANGUAGE_BUTTONS, WELCOME_PICK, copy, parseLang, type Lang } from './copy.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -16,8 +17,8 @@ const pocketUrl = process.env.POCKET_REFERRAL_URL ?? 'https://pocketoption.com';
 const depositUrl = process.env.DEPOSIT_URL ?? pocketUrl;
 const supportUrl = process.env.SUPPORT_URL ?? 'https://t.me/clienttradebot';
 const reviewsUrl = process.env.REVIEWS_URL ?? 'https://t.me/clienttradebot';
-const requiredChannelId = process.env.REQUIRED_CHANNEL_ID ?? '';
-const requiredChannelUrl = process.env.REQUIRED_CHANNEL_URL ?? '';
+const requiredChannelId = process.env.REQUIRED_CHANNEL_ID || '-1005629715424';
+const requiredChannelUrl = process.env.REQUIRED_CHANNEL_URL || 'https://t.me/+Fqq5tEQM3fowOTI0';
 const autoInviteOnSubscribe = !['false', '0', 'no'].includes(
   (process.env.AUTO_INVITE_ON_SUBSCRIBE ?? 'true').trim().toLowerCase(),
 );
@@ -44,6 +45,30 @@ function logBot(level: 'info' | 'warn' | 'error', msg: string, meta?: unknown) {
 }
 
 const bot = new Bot(token);
+const chosenLanguage = new Map<number, Lang>();
+
+function langOf(user: SyncedUser | null, userId: number): Lang {
+  return chosenLanguage.get(userId) ?? parseLang(user?.language);
+}
+
+async function rememberLanguage(userId: number, lang: Lang) {
+  chosenLanguage.set(userId, lang);
+  try {
+    await setUserLanguage(String(userId), lang);
+  } catch (e) {
+    logBot('warn', 'language save failed', e instanceof Error ? e.message : e);
+  }
+}
+
+function appUrl(lang: Lang): string {
+  try {
+    const url = new URL(webAppUrl);
+    url.searchParams.set('lang', lang);
+    return url.toString();
+  } catch {
+    return webAppUrl;
+  }
+}
 
 function hasAppAccess(user: { status: string; hasAppAccess?: boolean }): boolean {
   return (
@@ -77,53 +102,40 @@ function isHttpsUrl(url: string): boolean {
   }
 }
 
-function buildWelcomeCaption(): string {
-  return (
-    `${botDisplayName}\n` +
-    `Алгоритмічна система аналізу фінансових ринків 📊\n\n` +
-    `Інтелектуальний торговий бот нового покоління, що автоматично аналізує ринок і формує сигнали на основі статистичних моделей.\n\n` +
-    `Використовує:\n` +
-    `• 140+ індикаторів 📈\n` +
-    `• Структуру ціни та ринкові патерни\n` +
-    `• Алгоритмічний аналіз ліквідності\n\n` +
-    `Ринки:\n` +
-    `• 60+ валютних пар 💱\n` +
-    `• Криптовалюти ₿\n` +
-    `• Forex 🌍\n` +
-    `• Метали та індекси 📊\n\n` +
-    `Система:\n` +
-    `• 24/7 автоматичний аналіз\n` +
-    `• Сигнали входу/виходу\n` +
-    `• Контроль ризику\n` +
-    `• Дисципліна та точність\n\n` +
-    `Оберіть дію нижче:`
-  );
+function buildWelcomeCaption(lang: Lang): string {
+  return `${botDisplayName}\n${copy(lang).welcome}`;
 }
 
-function buildWelcomeKeyboard(showWebApp: boolean): InlineKeyboard {
+function buildWelcomeKeyboard(showWebApp: boolean, lang: Lang): InlineKeyboard {
+  const text = copy(lang);
   const kb = new InlineKeyboard()
-    .text('📘 Інструкція', 'menu:instruction')
-    .url('⭐ Відгуки ↗️', reviewsUrl)
+    .text(text.instructionBtn, 'menu:instruction')
+    .url(text.reviews, reviewsUrl)
     .row()
-    .url('📲 Підтримка ↗️', supportUrl)
-    .text('🌐 Змінити мову', 'menu:language')
+    .url(text.support, supportUrl)
+    .text(text.changeLanguage, 'menu:language')
     .row();
 
-  if (showWebApp && isHttpsUrl(webAppUrl)) {
-    kb.webApp('🤖 Отримати сигнал 🤖', webAppUrl);
+  if (showWebApp && isHttpsUrl(appUrl(lang))) {
+    kb.webApp(text.getSignal, appUrl(lang));
   }
   return kb;
 }
 
-const SERVICE_UNAVAILABLE_MSG =
-  '⚠️ Сервіс тимчасово недоступний. Спробуйте /start через 30 сек.';
-
-function subscribeKeyboard(): InlineKeyboard {
+function languageKeyboard(): InlineKeyboard {
   const kb = new InlineKeyboard();
-  if (requiredChannelUrl) {
-    kb.url('📢 Підписатися на канал', requiredChannelUrl).row();
-  }
-  kb.text('🔄 Перевірити підписку', 'menu:check_sub');
+  LANGUAGE_BUTTONS.forEach((item, index) => {
+    kb.text(item.label, `lang:${item.id}`);
+    if (index % 2 === 1) kb.row();
+  });
+  return kb;
+}
+
+function subscribeKeyboard(lang: Lang): InlineKeyboard {
+  const text = copy(lang);
+  const kb = new InlineKeyboard();
+  if (requiredChannelUrl) kb.url(text.subscribeBtn, requiredChannelUrl).row();
+  kb.text(text.checkBtn, 'menu:check_sub');
   return kb;
 }
 
@@ -139,24 +151,11 @@ function channelMatches(chatId: number, username?: string): boolean {
   return Boolean(username && username.toLowerCase() === handle);
 }
 
-function registrationKeyboard(): InlineKeyboard {
-  const kb = new InlineKeyboard().url('📝 Реєстрація', pocketUrl);
-  if (isHttpsUrl(webAppUrl)) {
-    kb.row().webApp('✅ Я зареєструвався', webAppUrl);
-  }
+function registrationKeyboard(lang: Lang): InlineKeyboard {
+  const text = copy(lang);
+  const kb = new InlineKeyboard().url(text.registerBtn, pocketUrl);
+  if (isHttpsUrl(appUrl(lang))) kb.row().webApp(text.registeredBtn, appUrl(lang));
   return kb;
-}
-
-function registrationCaption(): string {
-  return (
-    `Крок 1 · Реєстрація\n\n` +
-    `Відео вище показує, як створити акаунт на Pocket Option.\n\n` +
-    `1. Натисни «Реєстрація»\n` +
-    `2. Вкажи пошту і пароль\n` +
-    `3. Постав галочку угоди і натисни Sign Up\n` +
-    `4. Підтвердь валюту акаунта і зайди в термінал\n\n` +
-    `Коли акаунт готовий, натисни «Я зареєструвався» і вкажи свій Pocket Option ID.`
-  );
 }
 
 async function grantInvite(telegramId: number) {
@@ -169,9 +168,9 @@ async function grantInvite(telegramId: number) {
   }
 }
 
-async function sendRegistrationStep(ctx: Context) {
-  const caption = registrationCaption();
-  const reply_markup = registrationKeyboard();
+async function sendRegistrationStep(ctx: Context, lang: Lang) {
+  const caption = copy(lang).registration;
+  const reply_markup = registrationKeyboard(lang);
   try {
     if (onboardingVideoFileId) {
       await ctx.replyWithVideo(onboardingVideoFileId, { caption, reply_markup });
@@ -192,35 +191,44 @@ async function sendRegistrationStep(ctx: Context) {
   }
 }
 
-async function sendAfterSubscription(ctx: Context, user: SyncedUser | null, isBotAdmin: boolean) {
+async function sendLanguageMenu(ctx: Context) {
+  await ctx.reply(WELCOME_PICK, { reply_markup: languageKeyboard() });
+}
+
+async function continueInLanguage(ctx: Context, user: SyncedUser | null, isBotAdmin: boolean, lang: Lang) {
   if (!user) {
     if (isBotAdmin) {
-      await sendWelcomeMessage(ctx, true);
+      await sendWelcomeMessage(ctx, true, lang);
     } else {
-      await ctx.reply(SERVICE_UNAVAILABLE_MSG);
+      await ctx.reply(copy(lang).unavailable);
     }
     return;
   }
   if (user.isBanned) {
-    await ctx.reply('⛔ *Доступ заблоковано*\n\nЗверніться до адміністратора.', { parse_mode: 'Markdown' });
+    await ctx.reply(copy(lang).banned, { parse_mode: 'Markdown' });
+    return;
+  }
+  const channelOk = await isChannelMember(ctx, Number(user.telegramId));
+  if (requiredChannelId && !channelOk) {
+    await ctx.reply(copy(lang).subscribe, { parse_mode: 'Markdown', reply_markup: subscribeKeyboard(lang) });
     return;
   }
   await grantInvite(Number(user.telegramId));
   if (needsRegistration(user)) {
-    await sendRegistrationStep(ctx);
+    await sendRegistrationStep(ctx, lang);
     return;
   }
   const limited = isBotAdmin || hasLimitedAccess(user) || autoInviteOnSubscribe;
   if (!limited) {
-    await ctx.reply('🔒 Доступ закритий. Зверніться до адміністратора або очікуйте запрошення.');
+    await ctx.reply(copy(lang).closed);
     return;
   }
-  await sendWelcomeMessage(ctx, true);
+  await sendWelcomeMessage(ctx, true, lang);
 }
 
-async function sendWelcomeMessage(ctx: Context, showWebApp: boolean) {
-  const caption = buildWelcomeCaption();
-  const reply_markup = buildWelcomeKeyboard(showWebApp);
+async function sendWelcomeMessage(ctx: Context, showWebApp: boolean, lang: Lang) {
+  const caption = buildWelcomeCaption(lang);
+  const reply_markup = buildWelcomeKeyboard(showWebApp, lang);
 
   try {
     if (welcomeImageUrl) {
@@ -246,41 +254,17 @@ async function handleStart(ctx: Context) {
 
   try {
     const user = await syncUser(from.id, from);
-    const isBotAdmin = isAdmin(String(from.id), adminIds);
 
-    if (!user) {
-      if (isBotAdmin) {
-        await sendWelcomeMessage(ctx, true);
-      } else {
-        await ctx.reply(SERVICE_UNAVAILABLE_MSG);
-      }
+    if (user?.isBanned) {
+      await ctx.reply(copy(langOf(user, from.id)).banned, { parse_mode: 'Markdown' });
       return;
     }
 
-    if (user.isBanned) {
-      await ctx.reply(
-        '⛔ *Доступ заблоковано*\n\nЗверніться до адміністратора.',
-        { parse_mode: 'Markdown' },
-      );
-      return;
-    }
-
-    const channelOk = await isChannelMember(ctx, from.id);
-    if (requiredChannelId && !channelOk) {
-      await ctx.reply(
-        `📢 *Підпишіться на канал*\n\n` +
-          `Для доступу до ${botDisplayName} потрібна підписка на канал клубу.\n` +
-          `Якщо канал попросить заявку, її буде прийнято автоматично.\n\n` +
-          `Після підписки натисніть «Перевірити підписку».`,
-        { parse_mode: 'Markdown', reply_markup: subscribeKeyboard() },
-      );
-      return;
-    }
-
-    await sendAfterSubscription(ctx, user, isBotAdmin);
+    if (user?.language) chosenLanguage.set(from.id, parseLang(user.language));
+    await sendLanguageMenu(ctx);
   } catch (e) {
     logBot('error', 'handleStart failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
-    await ctx.reply(SERVICE_UNAVAILABLE_MSG).catch(() => undefined);
+    await ctx.reply(copy('uk').unavailable).catch(() => undefined);
   }
 }
 
@@ -293,11 +277,9 @@ bot.on('chat_join_request', async (ctx) => {
   try {
     await ctx.api.approveChatJoinRequest(request.chat.id, request.from.id);
     logBot('info', 'join request approved', { chatId: request.chat.id, userId: request.from.id });
-    await ctx.api.sendMessage(
-      request.from.id,
-      '✅ Заявку прийнято.\n\nНатисни «Перевірити підписку», щоб відкрити крок 1.',
-      { reply_markup: subscribeKeyboard() },
-    );
+    const user = await syncUser(request.from.id, request.from).catch(() => null);
+    const lang = langOf(user, request.from.id);
+    await ctx.api.sendMessage(request.from.id, copy(lang).joinAccepted, { reply_markup: subscribeKeyboard(lang) });
   } catch (e) {
     logBot('warn', 'join request approve failed', e instanceof Error ? e.message : e);
   }
@@ -308,75 +290,59 @@ bot.callbackQuery('menu:check_sub', async (ctx) => {
   if (!from) return;
 
   try {
+    const user = await syncUser(from.id, from);
+    const lang = langOf(user, from.id);
     const channelOk = await isChannelMember(ctx, from.id);
     if (!channelOk) {
-      await ctx.answerCallbackQuery({
-        text: '❌ Підписку не знайдено. Підпишіться на канал і спробуйте знову.',
-        show_alert: true,
-      });
+      await ctx.answerCallbackQuery({ text: copy(lang).notSubscribed, show_alert: true });
       return;
     }
 
-    await ctx.answerCallbackQuery({ text: '✅ Підписку підтверджено' });
-
-    const user = await syncUser(from.id, from);
+    await ctx.answerCallbackQuery({ text: copy(lang).subscribed });
     const isBotAdmin = isAdmin(String(from.id), adminIds);
     try {
-      if (ctx.callbackQuery.message) {
-        await ctx.deleteMessage().catch(() => undefined);
-      }
+      if (ctx.callbackQuery.message) await ctx.deleteMessage().catch(() => undefined);
     } catch {
       /* ignore */
     }
-    await sendAfterSubscription(ctx, user, isBotAdmin);
+    await continueInLanguage(ctx, user, isBotAdmin, lang);
   } catch (e) {
     logBot('error', 'menu:check_sub failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
     await ctx.answerCallbackQuery().catch(() => undefined);
-    await ctx.reply(SERVICE_UNAVAILABLE_MSG).catch(() => undefined);
+    await ctx.reply(copy(langOf(null, from.id)).unavailable).catch(() => undefined);
   }
 });
 
 bot.callbackQuery('menu:instruction', async (ctx) => {
+  const from = ctx.from;
+  const lang = langOf(null, from?.id ?? 0);
+  const text = copy(lang);
   await ctx.answerCallbackQuery();
-  await ctx.reply(
-    `📘 *Інструкція*\n\n` +
-      `1. Натисніть «🤖 Отримати сигнал 🤖» — відкрийте Mini App\n` +
-      `2. Зареєструйтесь на Pocket Option (посилання в Mini App)\n` +
-      `3. Поповніть депозит (мін. $${process.env.MIN_DEPOSIT_AMOUNT ?? 100})\n` +
-      `4. Вкажіть Pocket Option ID у Mini App\n` +
-      `5. Підтвердіть депозит — дочекайтесь адміна\n\n` +
-      `⚠️ Сигнали є аналітичним прогнозом і не є фінансовою порадою.`,
-    {
-      parse_mode: 'Markdown',
-      reply_markup: new InlineKeyboard()
-        .url('📝 Реєстрація', pocketUrl)
-        .row()
-        .url('💳 Поповнити депозит', depositUrl),
-    },
-  );
+  await ctx.reply(text.instruction(process.env.MIN_DEPOSIT_AMOUNT ?? '100'), {
+    parse_mode: 'Markdown',
+    reply_markup: new InlineKeyboard().url(text.registerLink, pocketUrl).row().url(text.depositLink, depositUrl),
+  });
 });
 
 bot.callbackQuery('menu:language', async (ctx) => {
+  const lang = langOf(null, ctx.from?.id ?? 0);
   await ctx.answerCallbackQuery();
-  await ctx.reply(
-    '🌐 *Мова / Language*\n\nОберіть мову інтерфейсу Mini App:',
-    {
-      parse_mode: 'Markdown',
-      reply_markup: new InlineKeyboard()
-        .text('🇺🇦 Українська', 'lang:uk')
-        .text('🇬🇧 English', 'lang:en'),
-    },
-  );
+  await ctx.reply(copy(lang).languageTitle, { parse_mode: 'Markdown', reply_markup: languageKeyboard() });
 });
 
-bot.callbackQuery(/^lang:(uk|en)$/, async (ctx) => {
-  const lang = ctx.match![1];
-  await ctx.answerCallbackQuery({ text: lang === 'uk' ? '🇺🇦 Українська' : '🇬🇧 English' });
-  await ctx.reply(
-    lang === 'uk'
-      ? '🇺🇦 Мову можна змінити в налаштуваннях Mini App.'
-      : '🇬🇧 Change language in Mini App settings.',
-  );
+bot.callbackQuery(/^lang:(uk|ru|en|hi)$/, async (ctx) => {
+  const from = ctx.from;
+  if (!from) return;
+  const lang = parseLang(ctx.match![1]);
+  await rememberLanguage(from.id, lang);
+  await ctx.answerCallbackQuery({ text: copy(lang).languageSaved });
+  try {
+    const user = await syncUser(from.id, from);
+    await continueInLanguage(ctx, user, isAdmin(String(from.id), adminIds), lang);
+  } catch (e) {
+    logBot('error', 'language choice failed', e instanceof Error ? e.message : e);
+    await ctx.reply(copy(lang).unavailable).catch(() => undefined);
+  }
 });
 
 bot.hears('💰 Я поповнив депозит', async (ctx) => {
@@ -385,49 +351,47 @@ bot.hears('💰 Я поповнив депозит', async (ctx) => {
 
   try {
     const user = await syncUser(from.id, from);
+    const lang = langOf(user, from.id);
+    const text = copy(lang);
     if (!user) {
-      await ctx.reply(SERVICE_UNAVAILABLE_MSG);
+      await ctx.reply(text.unavailable);
       return;
     }
     if (user.isBanned) {
-      await ctx.reply('⛔ Доступ заблоковано.');
+      await ctx.reply(text.blockedShort);
       return;
     }
     if (!hasLimitedAccess(user)) {
-      await ctx.reply('🔒 Доступ закритий. Зверніться до адміністратора.');
+      await ctx.reply(text.closed);
       return;
     }
     if (user.status === 'deposited' || user.status === 'vip') {
-      await ctx.reply('✅ У вас уже є доступ!', {
-        reply_markup: new InlineKeyboard().webApp('🤖 Отримати сигнал 🤖', webAppUrl),
-      });
+      const kb = new InlineKeyboard();
+      if (isHttpsUrl(appUrl(lang))) kb.webApp(text.getSignal, appUrl(lang));
+      await ctx.reply(text.alreadyAccess, { reply_markup: kb });
       return;
     }
     if (user.status === 'pending_deposit') {
-      await ctx.reply('⏳ Заявка вже на розгляді. Дочекайтесь підтвердження адміністратора.');
+      await ctx.reply(text.depositPending);
       return;
     }
 
     await claimDeposit(from.id);
-    await ctx.reply(
-      '✅ *Заявку надіслано!*\n\nАдміністратор перевірить депозит і надасть доступ.',
-      {
-        parse_mode: 'Markdown',
-        reply_markup: new InlineKeyboard().webApp('📱 Відкрити Mini App', webAppUrl),
-      },
-    );
+    const kb = new InlineKeyboard();
+    if (isHttpsUrl(appUrl(lang))) kb.webApp(text.registeredBtn, appUrl(lang));
+    await ctx.reply(text.depositSent, { parse_mode: 'Markdown', reply_markup: kb });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Помилка';
+    const text = copy(langOf(null, from.id));
     logBot('error', 'deposit handler failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
     if (msg.includes('NOT_REGISTERED') || msg.includes('platformAccountId')) {
-      await ctx.reply(
-        'Спочатку вкажіть Pocket Option ID у Mini App.',
-        { reply_markup: new InlineKeyboard().webApp('📝 Зареєструватися', webAppUrl) },
-      );
+      const kb = new InlineKeyboard();
+      if (isHttpsUrl(appUrl(langOf(null, from.id)))) kb.webApp(text.registerBtn, appUrl(langOf(null, from.id)));
+      await ctx.reply(text.needId, { reply_markup: kb });
       return;
     }
     if (msg.includes('timed out')) {
-      await ctx.reply(SERVICE_UNAVAILABLE_MSG);
+      await ctx.reply(text.unavailable);
       return;
     }
     await ctx.reply(`⚠️ ${msg}`).catch(() => undefined);

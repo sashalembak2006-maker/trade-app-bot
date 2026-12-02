@@ -633,16 +633,94 @@ const ru = {
   },
 } satisfies typeof uk;
 
+const hi = {
+  ...en,
+  brand: 'दामिर क्लब',
+  tagline: 'ट्रेडिंग • विश्लेषण • विकास',
+  greet: (name: string) => `स्वागत है, ${name}`,
+  greetPlain: 'स्वागत है',
+  hall: 'अपने सौदों का कमरा। सिग्नल की कीमत फोटो से ली जाती है, और अकादमी अगला पाठ पिछले के बाद खोलती है।',
+  notices: 'सूचनाएँ',
+  noNotices: 'कोई नई सूचना नहीं।',
+  noQuote: 'कोई भाव नहीं',
+  aiBanner: 'AI सिग्नल',
+  aiBannerText: 'चार्ट की फोटो, कीमत चित्र से, सौदे की दिशा।',
+  viewSignals: 'सिग्नल देखें →',
+  statsTitle: 'आँकड़े',
+  wins: 'सफल',
+  covers: 'कवरेज',
+  total: 'कुल',
+  marketNow: 'बाज़ार की स्थिति',
+  footerTag: 'ट्रेडिंग • विश्लेषण • विकास',
+  quick: {
+    market: { title: 'बाज़ार', text: 'भाव और संपत्तियाँ' },
+    signals: { title: 'सिग्नल', text: 'ट्रेड के अवसर' },
+    ai: { title: 'AI सिग्नल', text: 'AI से बाज़ार पढ़ना' },
+    stats: { title: 'आँकड़े', text: 'सफल सौदे और कवरेज' },
+    learn: { title: 'अकादमी', text: 'क्रम से पाठ, XP के साथ' },
+    bonus: { title: 'हमसे 25$', text: 'क्लब में दोस्त के लिए बोनस' },
+  },
+  nav: {
+    home: 'होम',
+    market: 'बाज़ार',
+    bonus: '25$',
+    signals: 'सिग्नल',
+    learn: 'सीखें',
+    profile: 'प्रोफ़ाइल',
+  },
+  market: 'बाज़ार',
+  register: 'पंजीकरण',
+  disclaimer: 'सिग्नल एक विश्लेषण है, वित्तीय सलाह नहीं।',
+  signalsTitle: 'सिग्नल',
+  aiChoice: 'AI फोटो से ट्रेड',
+  aiChoiceText: 'फ़ोन से चार्ट की फोटो। क्लब मोमबत्तियाँ पढ़कर सौदा लगाता है।',
+  botChoice: 'इंडिकेटर सिग्नल',
+  botChoiceText: 'जोड़ी पर बॉट का सिग्नल: दिशा, समय और भुगतान।',
+  pickHint: 'एक तरीका चुनें। कार्ड चमकेगा, फिर वही खुलेगा।',
+  up: 'ऊपर',
+  down: 'नीचे',
+  upCaps: 'ऊपर',
+  downCaps: 'नीचे',
+  welcomeKicker: 'दामिर क्लब',
+  welcomeGreet: 'क्लब में स्वागत है',
+  welcomeTap: 'प्रवेश',
+  close: 'बंद करें',
+  back: 'पीछे',
+  getSignal: 'सिग्नल लें',
+  dealWord: 'सौदा',
+  entryPoint: 'सौदे में प्रवेश के लिए 5 सेकंड',
+  dealTime: 'सौदे का समय',
+  dealHit: 'सौदा लग गया',
+  dealMiss: 'सौदा नहीं लगा',
+  coverN: (index: number) => `कवरेज ${index}`,
+  language: 'भाषा',
+  ai: {
+    ...en.ai,
+    title: 'AI सिग्नल',
+    history: 'इतिहास',
+    sendTitle: 'चार्ट की फोटो भेजें',
+    sendText: '«विश्लेषण करें» के बाद मैं सौदा लगाऊँगा: ऊपर या नीचे, टाइमर और ताकत के साथ।',
+    sendBtn: 'फोटो भेजें',
+    sendHint: 'फ़ाइल, Ctrl+V, या यहाँ छोड़ें',
+    pairOnPhoto: 'फोटो पर जोड़ी',
+    change: 'बदलें',
+    dealDuration: 'सौदे का समय',
+    analyze: 'विश्लेषण करें',
+  },
+} satisfies typeof uk;
+
 export type ClubCopy = typeof uk;
 
 export function clubCopy(language: Language): ClubCopy {
   if (language === 'en') return en;
   if (language === 'ru') return ru;
+  if (language === 'hi') return hi;
   return uk;
 }
 
 export function quoteLocale(language: Language): string {
   if (language === 'en') return 'en-GB';
   if (language === 'ru') return 'ru-RU';
+  if (language === 'hi') return 'hi-IN';
   return 'uk-UA';
 }

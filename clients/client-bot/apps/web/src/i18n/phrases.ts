@@ -97,7 +97,7 @@ const ru: Record<string, string> = {
 };
 
 export function phrase(language: Language, text: string): string {
-  if (language === 'en') return en[text] ?? text;
+  if (language === 'en' || language === 'hi') return en[text] ?? text;
   if (language === 'ru') return ru[text] ?? text;
   return text;
 }
