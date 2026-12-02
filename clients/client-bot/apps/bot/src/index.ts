@@ -63,9 +63,17 @@ async function isChannelMember(ctx: Context, userId: number): Promise<boolean> {
   }
 }
 
+function isHttpsUrl(url: string): boolean {
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function buildWelcomeCaption(): string {
   return (
-    `Client Trade | Bot\n` +
+    `${botDisplayName}\n` +
     `Алгоритмічна система аналізу фінансових ринків 📊\n\n` +
     `Інтелектуальний торговий бот нового покоління, що автоматично аналізує ринок і формує сигнали на основі статистичних моделей.\n\n` +
     `Використовує:\n` +
@@ -82,7 +90,6 @@ function buildWelcomeCaption(): string {
     `• Сигнали входу/виходу\n` +
     `• Контроль ризику\n` +
     `• Дисципліна та точність\n\n` +
-    `Client Trade | Bot\n\n` +
     `Оберіть дію нижче:`
   );
 }
@@ -96,7 +103,7 @@ function buildWelcomeKeyboard(showWebApp: boolean): InlineKeyboard {
     .text('🌐 Змінити мову', 'menu:language')
     .row();
 
-  if (showWebApp) {
+  if (showWebApp && isHttpsUrl(webAppUrl)) {
     kb.webApp('🤖 Отримати сигнал 🤖', webAppUrl);
   }
   return kb;
@@ -132,7 +139,7 @@ async function sendWelcomeMessage(ctx: Context, showWebApp: boolean) {
     await ctx.reply(caption, { reply_markup });
   } catch (e) {
     logBot('warn', 'sendWelcomeMessage failed, falling back to text', e instanceof Error ? e.message : e);
-    await ctx.reply(caption, { reply_markup }).catch(() => undefined);
+    await ctx.reply(caption).catch(() => undefined);
   }
 }
 

@@ -22,6 +22,7 @@ apps/*/.env
 deploy/local/
 *.db
 .cursor/
+.railway/
 
 # Editor directories and files
 .vscode/*

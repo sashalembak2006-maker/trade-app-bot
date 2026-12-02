@@ -43,7 +43,5 @@ ENV COLLECTOR_PUSH_INTERVAL_MS=100
 ENV OTC_STREAM_MS=250
 ENV SIGNAL_PRICE_WAIT_MS=3000
 ENV PO_WS_URL=wss://api-eu.po.market/socket.io/?EIO=4&transport=websocket
-ENV BRIDGE_SECRET=
-ENV BRIDGE_SECRETS=
 EXPOSE 3101
 CMD ["npm", "run", "start:railway"]

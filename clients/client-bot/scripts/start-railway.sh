@@ -5,6 +5,9 @@ PORT="${PORT:-3101}"
 export API_URL="http://127.0.0.1:${PORT}"
 export DATABASE_URL="${DATABASE_URL:-file:./prod.db}"
 
+echo "[railway] Syncing database..."
+npm run db:push -w @trade-app/api
+
 echo "[railway] Starting API on :${PORT}..."
 npm run start:prod -w @trade-app/api &
 API_PID=$!

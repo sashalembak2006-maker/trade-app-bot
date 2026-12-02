@@ -131,7 +131,12 @@ router.get('/access-status', async (req, res) => {
 router.post('/sync', async (req, res) => {
   const user = await syncUserProfile(req, res);
   if (!user) return res.status(401).json({ error: 'Telegram user required' });
-  res.json(serializeUser(user));
+  res.json({
+    ...serializeUser(user),
+    hasAppAccess: hasAppAccess(user),
+    hasLimitedAccess: hasLimitedAccess(user),
+    hasSignalAccess: hasSignalAccess(user),
+  });
 });
 
 /**

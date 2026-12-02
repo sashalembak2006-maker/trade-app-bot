@@ -11,7 +11,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.services
       target: api
     restart: unless-stopped
     env_file: apps/api/.env
@@ -28,7 +28,7 @@ services:
   bot:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.services
       target: bot
     restart: unless-stopped
     env_file: apps/bot/.env
@@ -39,7 +39,7 @@ services:
   collector:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.services
       target: collector
     restart: unless-stopped
     env_file: apps/collector/.env
