@@ -14,10 +14,11 @@ export function CandleChart({ bars, resetKey }: { bars: CandleBar[]; resetKey: s
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const fitted = useRef(false);
-  const lastCount = useRef(0);
+  const signature = useRef('');
 
   useEffect(() => {
     fitted.current = false;
+    signature.current = '';
   }, [resetKey]);
 
   useEffect(() => {
@@ -90,15 +91,16 @@ export function CandleChart({ bars, resetKey }: { bars: CandleBar[]; resetKey: s
     if (data.length === 0) {
       series.setData([]);
       fitted.current = false;
-      lastCount.current = 0;
+      signature.current = '';
       return;
     }
-    const grew = data.length !== lastCount.current;
-    if (!fitted.current || grew) {
+    const prior = data[data.length - 2];
+    const nextSignature = `${data[0]?.time}:${data.length}:${prior?.close ?? ''}`;
+    if (!fitted.current || nextSignature !== signature.current) {
       series.setData(data);
-      if (!fitted.current) chart.timeScale().fitContent();
+      chart.timeScale().fitContent();
       fitted.current = true;
-      lastCount.current = data.length;
+      signature.current = nextSignature;
       return;
     }
     const last = data[data.length - 1];

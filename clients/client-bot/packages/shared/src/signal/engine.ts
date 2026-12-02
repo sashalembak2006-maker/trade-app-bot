@@ -43,7 +43,12 @@ function timeframeToMs(tf: string): number {
 
 export class SignalEngine {
   generate(request: SignalRequest): SignalResult {
-    const candles = generateMockCandles(request.price, 80);
+    return scoreCandleSignal(request, generateMockCandles(request.price, 80));
+  }
+}
+
+/** Same scoring the pair signal uses, on a prepared candle window. */
+export function scoreCandleSignal(request: SignalRequest, candles: OHLCV[]): SignalResult {
     const closes = candles.map((c) => c.close);
     const currentPrice = closes[closes.length - 1];
     const rsi = calculateRSI(closes);
@@ -127,7 +132,6 @@ export class SignalEngine {
         volatility: Math.round(volatility * 100) / 100,
       },
     };
-  }
 }
 
 export function settleSignal(

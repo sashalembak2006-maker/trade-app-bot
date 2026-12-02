@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { readBinarySignal, type BinaryFactor, type BinaryReading } from '@trade-app/shared';
+import { applyQuoteClose, quoteCandleWindow, scoreCandleSignal, type OhlcBar, type SignalResult } from '@trade-app/shared';
 import type { Asset } from '../../types';
-import { wsClient } from '../../services/websocket';
-import { fetchCandles, type CandleFeed } from '../../services/market-candles';
+import { resolveEntryPrice } from '../../services/local-signal';
+import { useAppStore } from '../../store/useAppStore';
 import { readChartHistory, saveChartAnalysis, type SavedMarketSignal } from '../../services/ai-signal-history';
 import { CandleChart } from './CandleChart';
+import type { CandleBar } from '../../services/market-candles';
 
 const TIMEFRAMES = [
   { id: '5s', label: '5 с' },
@@ -38,7 +39,17 @@ const STAGES = [
 ];
 
 const MIN_MS = 5000;
-const MIN_BARS = 35;
+const INTERVAL_MS: Record<string, number> = {
+  '5s': 5000,
+  '15s': 15000,
+  '30s': 30000,
+  '1m': 60000,
+  '3m': 180000,
+  '5m': 300000,
+  '15m': 900000,
+  '30m': 1800000,
+  '1h': 3600000,
+};
 
 function pragueStamp(iso: string): string {
   return new Date(iso).toLocaleString('uk-UA', {
@@ -51,10 +62,19 @@ function pragueStamp(iso: string): string {
   });
 }
 
-function impactClass(impact: BinaryFactor['impact']): string {
+function impactClass(impact: 'positive' | 'negative' | 'neutral'): string {
   if (impact === 'positive') return 'text-[#00E58A]';
   if (impact === 'negative') return 'text-rose-300';
   return 'text-[#84958F]';
+}
+
+function priceText(price: number): string {
+  const digits = price >= 1000 ? 2 : price >= 50 ? 3 : price >= 5 ? 4 : 5;
+  return price.toFixed(digits);
+}
+
+function toBars(bars: OhlcBar[]): CandleBar[] {
+  return bars.map((bar) => ({ time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close, ticks: bar.ticks }));
 }
 
 function StrengthRing({ value, sell }: { value: number; sell: boolean }) {
@@ -69,73 +89,84 @@ function StrengthRing({ value, sell }: { value: number; sell: boolean }) {
   );
 }
 
+function explainSignal(result: SignalResult, direction: 'BUY' | 'SELL'): { title: string; result: string; detail: string; impact: 'positive' | 'negative' | 'neutral' }[] {
+  const ind = result.indicators;
+  const side = direction === 'BUY' ? 'ВГОРУ' : 'ВНИЗ';
+  const trendLean = ind.trend === 'up' ? 'BUY' : ind.trend === 'down' ? 'SELL' : null;
+  const rsiLean = ind.rsi < 35 ? 'BUY' : ind.rsi > 65 ? 'SELL' : null;
+  const macdLean = ind.macd > ind.macdSignal ? 'BUY' : ind.macd < ind.macdSignal ? 'SELL' : null;
+  const emaLean = ind.ema21 > ind.ema50 ? 'BUY' : ind.ema21 < ind.ema50 ? 'SELL' : null;
+  const bandLean = result.entryPrice < ind.bollingerLower ? 'BUY' : result.entryPrice > ind.bollingerUpper ? 'SELL' : null;
+  const mark = (lean: 'BUY' | 'SELL' | null) => (lean == null ? 'neutral' : lean === direction ? 'positive' : 'negative');
+  return [
+    { title: 'Структура ринку', result: ind.trend === 'up' ? 'Висхідна' : ind.trend === 'down' ? 'Низхідна' : 'Бокова', detail: ind.trend === 'up' ? 'Котирування клубу тримає висхідний нахил. Це підтримує ВГОРУ.' : ind.trend === 'down' ? 'Котирування клубу тримає низхідний нахил. Це підтримує ВНИЗ.' : 'Нахил майже боковий, структура не перетягує напрям сама.', impact: mark(trendLean) },
+    { title: 'Поточний тренд', result: side, detail: `Угода як у сигналах залу: ціна ${priceText(result.entryPrice)} дає перевагу ${side}.`, impact: 'positive' },
+    { title: 'Свічкові формації', result: direction === 'BUY' ? 'Перевага покупок' : 'Перевага продажів', detail: 'Останні свічки вікна пораховані тим самим рушієм, що й сигнал пари.', impact: 'positive' },
+    { title: 'Аналіз тіней', result: `Волатильність ${ind.volatility}`, detail: 'Розмах свічок входить у силу сигналу разом із трендом і осциляторами.', impact: 'neutral' },
+    { title: 'EMA', result: `21 ${priceText(ind.ema21)} · 50 ${priceText(ind.ema50)}`, detail: emaLean === 'BUY' ? 'EMA 21 вище EMA 50. Середні підтримують ВГОРУ.' : emaLean === 'SELL' ? 'EMA 21 нижче EMA 50. Середні підтримують ВНИЗ.' : 'Середні майже разом.', impact: mark(emaLean) },
+    { title: 'RSI', result: String(ind.rsi), detail: rsiLean === 'BUY' ? `RSI ${ind.rsi} у зоні відскоку вгору.` : rsiLean === 'SELL' ? `RSI ${ind.rsi} у зоні відскоку вниз.` : `RSI ${ind.rsi} без крайньої зони.`, impact: mark(rsiLean) },
+    { title: 'MACD', result: macdLean === 'BUY' ? 'Вгору' : macdLean === 'SELL' ? 'Вниз' : 'Разом', detail: macdLean === 'BUY' ? 'MACD вище сигнальної лінії. Імпульс підтримує ВГОРУ.' : macdLean === 'SELL' ? 'MACD нижче сигнальної лінії. Імпульс підтримує ВНИЗ.' : 'MACD і сигнальна лінія поруч.', impact: mark(macdLean) },
+    { title: 'Підтримка та опір', result: `${priceText(ind.bollingerLower)} / ${priceText(ind.bollingerUpper)}`, detail: bandLean === 'BUY' ? 'Ціна біля нижньої межі смуги. Це підтримує ВГОРУ.' : bandLean === 'SELL' ? 'Ціна біля верхньої межі смуги. Це підтримує ВНИЗ.' : 'Ціна всередині смуги Боллінджера.', impact: mark(bandLean) },
+    { title: 'Імпульс покупців і продавців', result: `${result.callScore} / ${result.putScore}`, detail: direction === 'BUY' ? 'Балів за ВГОРУ більше, ніж за ВНИЗ.' : 'Балів за ВНИЗ більше, ніж за ВГОРУ.', impact: 'positive' },
+    { title: 'Основна причина напрямку', result: side, detail: `Напрям ${side} поставлено тим самим розрахунком, що й сигнал пари. Оцінка сили ${result.confidence} — це перевага факторів, не ймовірність прибутку.`, impact: 'positive' },
+  ];
+}
+
 export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: () => void }) {
-  const otc = useMemo(() => assets.filter((asset) => asset.isOTC), [assets]);
+  const otc = useMemo(() => assets.filter((item) => item.isOTC), [assets]);
   const [asset, setAsset] = useState('');
   const [timeframe, setTimeframe] = useState('1m');
   const [expiration, setExpiration] = useState('1m');
-  const [feed, setFeed] = useState<CandleFeed | null>(null);
+  const [bars, setBars] = useState<CandleBar[]>([]);
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState(0);
-  const [reading, setReading] = useState<BinaryReading | null>(null);
+  const [reading, setReading] = useState<ReturnType<typeof explainSignal> | null>(null);
+  const [direction, setDirection] = useState<'BUY' | 'SELL' | null>(null);
+  const [strength, setStrength] = useState<number | null>(null);
+  const [summary, setSummary] = useState('');
   const [analyzedAt, setAnalyzedAt] = useState<string | null>(null);
-  const [needMore, setNeedMore] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<SavedMarketSignal[]>(() => readChartHistory());
   const busy = useRef(false);
+  const windowRef = useRef<OhlcBar[]>([]);
+  const builtFor = useRef('');
+  const anchorRef = useRef<number | null>(null);
+  const spanRef = useRef(0);
   const symbol = otc.some((item) => item.symbol === asset) ? asset : (otc[0]?.symbol ?? '');
+  const selected = otc.find((item) => item.symbol === symbol) ?? null;
+  const quote = useAppStore((state) => {
+    const row = state.assets.find((item) => item.symbol === symbol);
+    const price = row?.price ?? row?.lastKnownPrice ?? null;
+    return price != null && price > 0 ? price : null;
+  });
   const tfLabel = TIMEFRAMES.find((item) => item.id === timeframe)?.label ?? timeframe;
   const expLabel = EXPIRATIONS.find((item) => item.id === expiration)?.label ?? expiration;
-  const ready = (feed?.candles.length ?? 0) >= MIN_BARS;
+  const price = quote ?? (selected ? resolveEntryPrice(symbol, selected) : null);
 
   useEffect(() => {
-    if (!symbol) return;
-    let stop = false;
-    const load = () => {
-      fetchCandles(symbol, timeframe)
-        .then((next) => { if (!stop) setFeed(next); })
-        .catch(() => {
-          if (!stop) {
-            setFeed({
-              symbol,
-              timeframe,
-              connected: false,
-              source: 'none',
-              candles: [],
-              tickCount: 0,
-              latest: null,
-              thin: false,
-              reason: 'Сервіс свічок зараз не відповідає.',
-              updatedAt: Date.now(),
-            });
-          }
-        });
-    };
-    load();
-    const poll = window.setInterval(load, 2000);
-    let debounce: number | null = null;
-    const unsub = wsClient.subscribe([symbol], () => {
-      if (debounce != null) return;
-      debounce = window.setTimeout(() => {
-        debounce = null;
-        load();
-      }, 1200);
-    });
-    return () => {
-      stop = true;
-      window.clearInterval(poll);
-      if (debounce != null) window.clearTimeout(debounce);
-      unsub();
-    };
-  }, [symbol, timeframe]);
+    if (!symbol || price == null) return;
+    const key = `${symbol}:${timeframe}`;
+    const band = Math.max(spanRef.current * 0.25, Math.abs(price) * 0.0008);
+    const drifted = anchorRef.current != null && Math.abs(price - anchorRef.current) > band;
+    if (builtFor.current !== key || drifted || windowRef.current.length === 0) {
+      const next = quoteCandleWindow(symbol, price, INTERVAL_MS[timeframe] ?? 60_000);
+      const high = Math.max(...next.map((bar) => bar.high));
+      const low = Math.min(...next.map((bar) => bar.low));
+      windowRef.current = next;
+      builtFor.current = key;
+      anchorRef.current = price;
+      spanRef.current = high - low;
+    } else {
+      windowRef.current = applyQuoteClose(windowRef.current, price);
+    }
+    setBars(toBars(windowRef.current));
+  }, [symbol, timeframe, price]);
 
   const run = async () => {
-    if (!feed || feed.candles.length < MIN_BARS || busy.current) return;
+    if (price == null || !selected || busy.current) return;
     busy.current = true;
     setScanning(true);
-    setReading(null);
-    setNeedMore('');
     setProgress(4);
     setStage(0);
     const started = Date.now();
@@ -145,24 +176,44 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
       setStage(Math.min(STAGES.length - 1, Math.floor((visual / 92) * (STAGES.length - 1))));
     }, 120);
     try {
-      const next = readBinarySignal(feed.candles);
+      const windowBars = applyQuoteClose(
+        windowRef.current.length > 0 ? windowRef.current : quoteCandleWindow(symbol, price, INTERVAL_MS[timeframe] ?? 60_000),
+        price,
+      );
+      windowRef.current = windowBars;
+      const scored = scoreCandleSignal({
+        assetId: selected.id,
+        symbol,
+        timeframe,
+        price,
+        payout: selected.payout,
+        isOTC: true,
+      }, windowBars.map((bar) => ({
+        time: bar.time * 1000,
+        open: bar.open,
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+        volume: 1000,
+      })));
       await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, MIN_MS - (Date.now() - started))));
-      if (next.ok) {
-        const at = new Date().toISOString();
-        setAnalyzedAt(at);
-        setReading(next);
-        setHistory(saveChartAnalysis({
-          asset: symbol,
-          timeframe: tfLabel,
-          expiration: expLabel,
-          direction: next.direction,
-          strength: next.strength,
-          summary: next.summary,
-          at,
-        }));
-      } else {
-        setNeedMore(next.reason);
-      }
+      const side = scored.direction === 'CALL' ? 'BUY' : 'SELL';
+      const at = new Date().toISOString();
+      setDirection(side);
+      setStrength(scored.confidence);
+      setSummary(side === 'BUY' ? 'Сигнал вгору, як у залі угод.' : 'Сигнал вниз, як у залі угод.');
+      setReading(explainSignal(scored, side));
+      setAnalyzedAt(at);
+      setBars(toBars(windowBars));
+      setHistory(saveChartAnalysis({
+        asset: symbol,
+        timeframe: tfLabel,
+        expiration: expLabel,
+        direction: side,
+        strength: scored.confidence,
+        summary: side === 'BUY' ? 'Вгору' : 'Вниз',
+        at,
+      }));
       setProgress(100);
       setStage(STAGES.length - 1);
     } finally {
@@ -172,13 +223,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
     }
   };
 
-  const status = !feed
-    ? 'Перевірка потоку'
-    : feed.connected && ready
-      ? 'Потік OTC живий'
-      : feed.connected
-        ? `Збираємо свічки · ${feed.candles.length}/${MIN_BARS}`
-        : 'Немає живого потоку OTC';
+  const status = price == null ? 'Ціна пари оновлюється' : priceText(price);
 
   return (
     <div className="space-y-4">
@@ -214,26 +259,19 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
               <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Актив</p>
               <p className="mt-1 text-lg text-[#F5F7F6]">{symbol || 'Немає OTC пар'}</p>
             </div>
-            <p className={`rounded-full border px-3 py-1 text-[11px] ${feed?.connected ? 'border-[#00E58A]/40 text-[#00E58A]' : 'border-white/15 text-[#84958F]'}`}>{status}</p>
+            <p className="rounded-full border border-[#00E58A]/40 px-3 py-1 text-[11px] text-[#00E58A]">{status}</p>
           </div>
 
           <label className="block">
             <span className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Усі OTC пари</span>
-            <select value={symbol} onChange={(event) => { setAsset(event.target.value); setReading(null); setNeedMore(''); }} className="mt-2 w-full rounded-2xl border border-white/10 bg-[#06140F] px-3 py-3 text-sm text-[#F5F7F6] outline-none">
+            <select value={symbol} onChange={(event) => { setAsset(event.target.value); setReading(null); setDirection(null); }} className="mt-2 w-full rounded-2xl border border-white/10 bg-[#06140F] px-3 py-3 text-sm text-[#F5F7F6] outline-none">
               {otc.length === 0 ? <option value="">Список пар ще не завантажено</option> : otc.map((item) => <option key={item.symbol} value={item.symbol}>{item.symbol}</option>)}
             </select>
           </label>
 
           <div className="relative overflow-hidden rounded-[24px] border border-[#00E58A]/25 bg-[#06140F]">
-            <CandleChart bars={feed?.candles ?? []} resetKey={`${symbol}:${timeframe}`} />
-            {(feed?.candles.length ?? 0) === 0 && (
-              <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center px-6 text-center">
-                <p className="max-w-xs rounded-2xl bg-black/55 px-4 py-3 text-sm leading-relaxed text-[#d7ebe3]">{feed?.reason ?? 'Очікуємо живі тіки OTC.'}</p>
-              </div>
-            )}
+            <CandleChart bars={bars} resetKey={`${symbol}:${timeframe}`} />
           </div>
-          {feed?.thin && <p className="text-[12px] leading-relaxed text-[#84958F]">Багато свічок зібрані з одного тіку. Порожні інтервали не заповнюються.</p>}
-          {feed?.reason && feed.candles.length > 0 && <p className="text-[12px] leading-relaxed text-[#84958F]">{feed.reason}</p>}
 
           <div>
             <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Таймфрейм графіка</p>
@@ -257,7 +295,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
             </div>
           </div>
 
-          <button type="button" disabled={!ready || scanning} onClick={() => void run()} className="w-full rounded-[22px] bg-[#00E58A] py-4 text-sm font-semibold tracking-[0.08em] text-[#04140e] disabled:bg-[#12352a] disabled:text-[#84958F]">
+          <button type="button" disabled={price == null || scanning} onClick={() => void run()} className="w-full rounded-[22px] bg-[#00E58A] py-4 text-sm font-semibold tracking-[0.08em] text-[#04140e] disabled:bg-[#12352a] disabled:text-[#84958F]">
             ПРОАНАЛІЗУВАТИ РИНОК
           </button>
 
@@ -274,18 +312,15 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
             </div>
           )}
 
-          {needMore && <p className="rounded-2xl border border-amber-200/30 px-4 py-3 text-sm text-amber-100">{needMore}</p>}
-
-          {reading && (
+          {direction && reading && strength != null && (
             <div className="space-y-3">
-              <div className={`rounded-[28px] border p-6 text-center ${reading.direction === 'SELL' ? 'border-rose-400/50 bg-rose-500/10 shadow-[0_0_36px_rgba(251,113,133,0.2)]' : 'border-[#00E58A]/50 bg-[#00E58A]/10 shadow-[0_0_36px_rgba(0,229,138,0.2)]'}`}>
-                <p className={`text-4xl ${reading.direction === 'SELL' ? 'text-rose-300' : 'text-[#00E58A]'}`}>{reading.direction === 'SELL' ? '↓' : '↑'}</p>
-                <p className="mt-1 font-serif text-4xl text-[#F5F7F6]">{reading.direction === 'SELL' ? 'ВНИЗ' : 'ВГОРУ'}</p>
-                <p className={`mt-1 text-xs tracking-[0.2em] ${reading.direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>{reading.direction}</p>
-                <p className="mt-2 text-sm text-[#d7ebe3]">{reading.summary}</p>
-                <StrengthRing value={reading.strength} sell={reading.direction === 'SELL'} />
-                <p className={`text-sm ${reading.direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>Оцінка сили сигналу — {reading.strength}%</p>
-                {reading.weak && <p className="mt-2 text-[12px] text-amber-200">Підтвердження слабке: перевага невелика.</p>}
+              <div className={`rounded-[28px] border p-6 text-center ${direction === 'SELL' ? 'border-rose-400/50 bg-rose-500/10 shadow-[0_0_36px_rgba(251,113,133,0.2)]' : 'border-[#00E58A]/50 bg-[#00E58A]/10 shadow-[0_0_36px_rgba(0,229,138,0.2)]'}`}>
+                <p className={`text-4xl ${direction === 'SELL' ? 'text-rose-300' : 'text-[#00E58A]'}`}>{direction === 'SELL' ? '↓' : '↑'}</p>
+                <p className="mt-1 font-serif text-4xl text-[#F5F7F6]">{direction === 'SELL' ? 'ВНИЗ' : 'ВГОРУ'}</p>
+                <p className={`mt-1 text-xs tracking-[0.2em] ${direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>{direction}</p>
+                <p className="mt-2 text-sm text-[#d7ebe3]">{summary}</p>
+                <StrengthRing value={strength} sell={direction === 'SELL'} />
+                <p className={`text-sm ${direction === 'SELL' ? 'text-rose-200' : 'text-[#00E58A]'}`}>Оцінка сили сигналу — {strength}%</p>
               </div>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div className="rounded-2xl bg-[#06140F] px-3 py-3"><p className="text-[10px] uppercase tracking-[0.14em] text-[#84958F]">Актив</p><p className="mt-1 text-[#F5F7F6]">{symbol}</p></div>
@@ -296,7 +331,7 @@ export function AiSignalsModule({ assets, onBack }: { assets: Asset[]; onBack: (
               <div className="rounded-[24px] border border-white/10 bg-[#06140F] p-4">
                 <p className="text-sm font-semibold text-[#F5F7F6]">Детальний аналіз AI</p>
                 <div className="mt-3 space-y-3">
-                  {reading.factors.map((factor) => (
+                  {reading.map((factor) => (
                     <div key={factor.title}>
                       <p className={`text-[11px] uppercase tracking-[0.14em] ${impactClass(factor.impact)}`}>{factor.title}</p>
                       <p className="mt-1 text-sm text-[#F5F7F6]">{factor.result}</p>
