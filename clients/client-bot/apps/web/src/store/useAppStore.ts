@@ -6,7 +6,7 @@ function isPlausiblePrice(price: number): boolean {
 }
 import type { UserProfile, AccessStatus, MarketDataStatus } from '../services/api';
 
-export type SignalPhase = 'idle' | 'loading' | 'result' | 'settling' | 'settled';
+export type SignalPhase = 'idle' | 'loading' | 'result' | 'settling' | 'mark' | 'settled';
 
 interface AppState {
   language: Language;

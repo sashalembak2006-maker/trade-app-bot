@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { clubJournalStats, readClubJournal, subscribeClubJournal, type ClubTrade } from '../services/club-journal';
 import { motion } from 'framer-motion';
 import type { AccessStatus } from '../services/api';
 import { AccessGate } from './AccessGate';
@@ -36,7 +37,9 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
   const [showRegistration, setShowRegistration] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
   const [tab, setTab] = useState<AppTab>('market');
+  const [journal, setJournal] = useState<ClubTrade[]>(() => readClubJournal());
   const effectiveLimited = limited || !accessStatus?.hasAppAccess;
+  const stats = clubJournalStats(journal);
   const t = useT(language);
   useWebSocket();
 
@@ -48,6 +51,8 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
       setShowWelcome(true);
     }
   }, [telegramId, userProfile?.signalCount, userProfile]);
+
+  useEffect(() => subscribeClubJournal(() => setJournal(readClubJournal())), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,6 +167,32 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                 <p className="font-display text-xs tracking-[0.28em] text-prime-gold">КЛУБ ДАМІРА</p>
                 <p className="mt-2 text-sm text-slate-300">{userProfile?.firstName ?? 'Гість'}</p>
                 <p className="mt-1 text-[11px] text-slate-500">Статус: {accessStatus?.status ?? '—'}</p>
+                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-2xl bg-black/30 p-3">
+                    <p className="font-display text-xl text-emerald-100">{stats.wins}</p>
+                    <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">зайшло</p>
+                  </div>
+                  <div className="rounded-2xl bg-black/30 p-3">
+                    <p className="font-display text-xl text-emerald-100">{stats.covers}</p>
+                    <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">перекриття</p>
+                  </div>
+                  <div className="rounded-2xl bg-black/30 p-3">
+                    <p className="font-display text-xl text-emerald-100">{stats.hitRate}%</p>
+                    <p className="mt-1 text-[9px] uppercase tracking-wider text-slate-500">точність</p>
+                  </div>
+                </div>
+                {journal.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    {journal.slice(0, 5).map((item) => (
+                      <div key={item.id} className="flex items-center justify-between rounded-2xl bg-black/25 px-3 py-2 text-[11px]">
+                        <span className="text-slate-300">{item.symbol}</span>
+                        <span className={item.result === 'win' ? 'text-emerald-300' : 'text-emerald-100/70'}>
+                          {item.result === 'win' ? 'Зайшла' : 'Перекриття'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowVipModal(true)}
