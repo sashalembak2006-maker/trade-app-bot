@@ -20,6 +20,53 @@ import { getLiveTelegramUser } from '../services/telegram';
 
 type AppTab = ClubTab;
 
+function NavIcon({ id }: { id: AppTab }) {
+  const common = { viewBox: '0 0 24 24', className: 'h-6 w-6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 };
+  if (id === 'home') {
+    return (
+      <svg {...common}>
+        <path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-8.5z" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (id === 'market') {
+    return (
+      <svg {...common}>
+        <path d="M4 19V10M10 19V5M16 19v-7M20 19V8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === 'signals') {
+    return (
+      <svg {...common}>
+        <path d="M13 3 5 14h7l-1 7 8-11h-7l1-7z" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (id === 'screen') {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.2" />
+      </svg>
+    );
+  }
+  if (id === 'learn') {
+    return (
+      <svg {...common}>
+        <path d="M3 8.5 12 4l9 4.5-9 4.5L3 8.5z" />
+        <path d="M7 11v5.2c1.8 1.6 8.2 1.6 10 0V11" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <circle cx="12" cy="9" r="3.2" />
+      <path d="M5.5 19.5c.9-3 3.2-4.5 6.5-4.5s5.6 1.5 6.5 4.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 interface MainAppProps {
   limited?: boolean;
   access?: AccessStatus | null;
@@ -142,7 +189,7 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
 
       <div className="relative z-10 mx-auto min-h-full w-full max-w-[430px]">
         {tab === 'market' && <Header />}
-        <main className="px-4 py-4 pb-28">
+        <main className="px-4 py-4 pb-32">
           {tab === 'home' && (
             <HomeDashboard
               firstName={liveUser?.firstName ?? null}
@@ -213,8 +260,8 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
             </motion.div>
           )}
         </main>
-        <nav className="fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-[430px] border-t border-emerald-300/15 bg-[#02140e]/95 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl">
-          <div className="grid grid-cols-6 gap-0.5">
+        <nav className="fixed bottom-0 left-0 right-0 z-40 mx-auto max-w-[430px] border-t border-emerald-300/20 bg-[#02140e]/95 px-1.5 pb-[max(0.55rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl">
+          <div className="grid grid-cols-6 gap-1">
             {tabs.map((item) => {
               const active = tab === item.id;
               return (
@@ -222,11 +269,12 @@ export function MainApp({ limited = false, access, telegramId, apiError, onRefre
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`rounded-xl py-2 text-[8px] font-semibold leading-tight ${
-                    active ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-500'
+                  className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl px-0.5 ${
+                    active ? 'bg-emerald-400/15 text-emerald-200' : 'text-slate-400'
                   }`}
                 >
-                  {item.label}
+                  <NavIcon id={item.id} />
+                  <span className="text-[11px] font-semibold leading-none tracking-tight">{item.label}</span>
                 </button>
               );
             })}
