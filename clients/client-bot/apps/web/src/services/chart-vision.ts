@@ -29,6 +29,8 @@ export interface ChartVisionReport {
   bars: { open: number; high: number; low: number; close: number }[];
   /** Price label read from the screenshot, when the digits are clear. */
   quote: number | null;
+  /** Right-axis prices and their vertical place on the screenshot. Empty when the scale was not read. */
+  axis: { price: number; y: number }[];
   /** Values calculated only from the reconstructed screenshot candles. */
   indicators: IndicatorReadout[];
   summary: string;
@@ -123,86 +125,124 @@ function average(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function isBodyPixel(r: number, g: number, b: number): 'green' | 'red' | null {
-  const isGreen = g > r + 16 && g > b + 8 && g > 55;
-  const isRed = r > g + 12 && r > b + 18 && r > 70;
-  if (isGreen) return 'green';
-  if (isRed) return 'red';
+function candleKind(r: number, g: number, b: number): 'green' | 'red' | null {
+  if (g > 115 && g > r + 32 && g > b + 18) return 'green';
+  if (r > 125 && r > g + 26 && r > b + 16) return 'red';
   return null;
 }
 
 function readCandles(width: number, height: number, data: Uint8ClampedArray): Candle[] {
-  const rowHits = new Uint16Array(height);
+  const color = new Uint8Array(width * height);
+  const hrun = new Uint16Array(width * height);
   for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
+    let x = 0;
+    while (x < width) {
       const i = (y * width + x) * 4;
-      if (isBodyPixel(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) rowHits[y] += 1;
+      const kind = candleKind(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0);
+      if (!kind) {
+        x += 1;
+        continue;
+      }
+      let end = x;
+      while (end + 1 < width) {
+        const j = (y * width + end + 1) * 4;
+        if (!candleKind(data[j] ?? 0, data[j + 1] ?? 0, data[j + 2] ?? 0)) break;
+        end += 1;
+      }
+      const span = end - x + 1;
+      for (let cursor = x; cursor <= end; cursor += 1) {
+        const index = y * width + cursor;
+        color[index] = kind === 'green' ? 1 : 2;
+        hrun[index] = span;
+      }
+      x = end + 1;
     }
   }
-  const glow = Array.from(rowHits, (count) => count > width * 0.34);
-  const inkAt = (x: number) => {
-    let green = 0;
-    let red = 0;
-    let top = height;
-    let bottom = 0;
-    for (let y = 0; y < height; y += 1) {
-      if (glow[y]) continue;
-      const i = (y * width + x) * 4;
-      const kind = isBodyPixel(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0);
-      if (!kind) continue;
-      if (kind === 'green') green += 1;
-      else red += 1;
-      if (y < top) top = y;
-      if (y > bottom) bottom = y;
-    }
-    return { green, red, top, bottom, count: green + red };
-  };
 
-  const columns = Array.from({ length: width }, (_, x) => inkAt(x));
-  const minInk = Math.max(5, Math.round(height * 0.025));
+  const bodyAt = (x: number, y: number) => {
+    const index = y * width + x;
+    const run = hrun[index] ?? 0;
+    return (color[index] ?? 0) > 0 && run >= 2 && run <= 18;
+  };
+  const columns = Array.from({ length: width }, (_, x) => {
+    let count = 0;
+    for (let y = 0; y < height; y += 1) if (bodyAt(x, y)) count += 1;
+    return count;
+  });
   const segments: [number, number][] = [];
   let start = -1;
-  let sawCore = false;
-  columns.forEach((column, x) => {
-    const colored = column.count >= 3;
-    const core = column.count >= minInk && column.bottom - column.top >= height * 0.03;
-    if (colored && start < 0) start = x;
-    if (core) sawCore = true;
-    if (!colored && start >= 0) {
-      if (sawCore) segments.push([start, x - 1]);
+  let gap = 0;
+  columns.forEach((count, x) => {
+    if (count >= 3) {
+      if (start < 0) start = x;
+      gap = 0;
+      return;
+    }
+    if (start < 0) return;
+    gap += 1;
+    if (gap >= 2) {
+      segments.push([start, x - gap]);
       start = -1;
-      sawCore = false;
+      gap = 0;
     }
   });
-  if (start >= 0 && sawCore) segments.push([start, width - 1]);
+  if (start >= 0) segments.push([start, width - 1 - gap]);
+
+  const widths = segments.map(([from, to]) => to - from + 1).filter((span) => span > 0 && span <= 18);
+  const typical = widths.length === 0 ? 8 : [...widths].sort((a, b) => a - b)[Math.floor(widths.length / 2)] ?? 8;
+  const splitWide = (from: number, to: number): [number, number][] => {
+    if (to < from) return [];
+    const span = to - from + 1;
+    if (span <= Math.max(typical * 2.3, 16)) return [[from, to]];
+    let valley = -1;
+    let least = Number.POSITIVE_INFINITY;
+    const left = from + Math.floor(span * 0.28);
+    const right = to - Math.floor(span * 0.28);
+    for (let x = left; x <= right; x += 1) {
+      const ink = columns[x] ?? 0;
+      if (ink < least) {
+        least = ink;
+        valley = x;
+      }
+    }
+    if (valley < 0 || least > (columns[from] ?? 0) * 0.55) return [[from, to]];
+    return [...splitWide(from, valley - 1), ...splitWide(valley + 1, to)];
+  };
+  const pieces = segments.flatMap(([from, to]) => splitWide(from, to));
 
   const candles: Candle[] = [];
-  for (const [from, to] of segments) {
+  for (const [from, to] of pieces) {
     const spanX = to - from + 1;
-    if (spanX > width * 0.08) continue;
+    if (spanX < 2 || spanX > 18) continue;
     let green = 0;
     let red = 0;
     let high = height;
     let low = 0;
     const rows = new Array<number>(height).fill(0);
-    for (let x = from; x <= to; x += 1) {
-      const column = columns[x];
-      if (!column) continue;
-      green += column.green;
-      red += column.red;
-      if (column.count === 0) continue;
-      if (column.top < high) high = column.top;
-      if (column.bottom > low) low = column.bottom;
-      for (let y = column.top; y <= column.bottom; y += 1) {
-        if (glow[y]) continue;
-        const i = (y * width + x) * 4;
-        if (isBodyPixel(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) rows[y] += 1;
+    const wickFrom = Math.max(0, from - 2);
+    const wickTo = Math.min(width - 1, to + 2);
+    for (let x = wickFrom; x <= wickTo; x += 1) {
+      for (let y = 0; y < height; y += 1) {
+        const index = y * width + x;
+        const kind = color[index] ?? 0;
+        const run = hrun[index] ?? 0;
+        if (kind === 0 || run > 18) continue;
+        const inBody = x >= from && x <= to && run >= 2;
+        const inWick = run <= 2;
+        if (!inBody && !inWick) continue;
+        if (inBody) {
+          if (kind === 1) green += 1;
+          else red += 1;
+          rows[y] += 1;
+        }
+        if (y < high) high = y;
+        if (y > low) low = y;
       }
     }
     const span = low - high;
-    if (span < height * 0.035 || green + red < minInk) continue;
+    if (span < height * 0.02 || green + red < 8) continue;
     const maxRow = Math.max(...rows);
-    const bodyThreshold = Math.max(2, maxRow * 0.6);
+    const bodyThreshold = Math.max(2, maxRow * 0.55);
     const bodyRows: number[] = [];
     for (let y = high; y <= low; y += 1) {
       if ((rows[y] ?? 0) >= bodyThreshold) bodyRows.push(y);
@@ -250,12 +290,13 @@ function insufficientReport(): ChartVisionReport {
     summary: 'Окремі свічки на знімку не відділились, тому напрям не ставиться.',
     bars: [],
     quote: null,
+    axis: [],
     indicators: [],
     factors: [
       {
         title: 'Якість графіка',
         result: 'Свічки не виділені',
-        detail: 'Потрібен чіткіший знімок, де тіла свічок зелені й червоні і стоять окремо. Індикатори з такого кадру не рахуються, а напрямок без свічок не ставиться.',
+        detail: 'На цьому фото зелені й червоні тіла свічок не стоять окремо. Напрям без них не ставиться.',
         impact: 'neutral',
         group: 'summary',
       },
@@ -267,7 +308,13 @@ function insufficientReport(): ChartVisionReport {
 export function analyzeRgba(width: number, height: number, data: Uint8ClampedArray, focus = 48): ChartVisionReport {
   const found = readCandles(width, height, data);
   const candles = found.slice(-focus);
-  if (candles.length < 2) return insufficientReport();
+  const priced = readPriceMarks(width, height, data);
+  if (candles.length < 2) {
+    const empty = insufficientReport();
+    empty.quote = priced.quote;
+    empty.axis = priced.axis;
+    return empty;
+  }
 
   const closes = candles.map((candle) => candle.close);
   const slope = slopeOf(closes);
@@ -454,7 +501,8 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
       low: candle.low,
       close: candle.close,
     })),
-    quote: readScreenshotPrice(width, height, data),
+    quote: priced.quote,
+    axis: priced.axis,
     indicators: screenIndicators(candles),
     summary,
   };
@@ -659,9 +707,8 @@ function digitByShape(text: Uint8Array, width: number, x0: number, y0: number, w
   return null;
 }
 
-/** Reads a price printed on the chart screenshot. Returns null when the digits are not clear. */
-export function readScreenshotPrice(width: number, height: number, data: Uint8ClampedArray): number | null {
-  if (width < 40 || height < 40) return null;
+function readPriceMarks(width: number, height: number, data: Uint8ClampedArray): { quote: number | null; axis: { price: number; y: number }[] } {
+  if (width < 40 || height < 40) return { quote: null, axis: [] };
   const text = new Uint8Array(width * height);
   const at = (x: number, y: number) => {
     const i = (y * width + x) * 4;
@@ -674,10 +721,11 @@ export function readScreenshotPrice(width: number, height: number, data: Uint8Cl
     let run = 0;
     for (let x = 0; x < width; x += 1) {
       const px = at(x, y);
-      const pale = px.max > 176 && px.max - px.min < 42;
-      if (px.max > 150) run += 1;
+      const neutral = px.max - px.min < 36;
+      const pale = px.max > 176 && neutral;
+      if (pale) run += 1;
       else run = 0;
-      const thin = px.max > 168 && run <= 3;
+      const thin = px.max > 188 && neutral && run <= 3;
       if (pale || thin) text[y * width + x] = 1;
     }
   }
@@ -734,7 +782,7 @@ export function readScreenshotPrice(width: number, height: number, data: Uint8Cl
     const char = matchDigit(bits) ?? digitByShape(text, width, minX, minY, w, h);
     if (char) glyphs.push({ x: minX, y: minY, w, h, char });
   }
-  if (glyphs.length < 3) return null;
+  if (glyphs.length < 3) return { quote: null, axis: [] };
   glyphs.sort((a, b) => a.x - b.x);
   const lines: typeof glyphs[] = [];
   const overlaps = (a: { y: number; h: number }, b: { y: number; h: number }) => {
@@ -748,6 +796,7 @@ export function readScreenshotPrice(width: number, height: number, data: Uint8Cl
   }
   let best: number | null = null;
   let bestScore = 0;
+  const axis: { price: number; y: number }[] = [];
   for (const line of lines) {
     line.sort((a, b) => a.x - b.x);
     const raw = line.map((glyph) => glyph.char).join('');
@@ -756,13 +805,22 @@ export function readScreenshotPrice(width: number, height: number, data: Uint8Cl
     const value = Number(match[0].replace(',', '.'));
     if (!Number.isFinite(value) || value <= 0) continue;
     const midX = line.reduce((sum, glyph) => sum + glyph.x, 0) / line.length;
-    const score = (match[0].includes('.') || match[0].includes(',') ? 4 : 1) + (midX > width * 0.55 ? 3 : 0) + Math.min(line[0]?.h ?? 0, 24) / 12;
+    const midY = line.reduce((sum, glyph) => sum + glyph.y + glyph.h / 2, 0) / line.length;
+    const decimal = match[0].includes('.') || match[0].includes(',');
+    const score = (decimal ? 4 : 1) + (midX > width * 0.55 ? 3 : 0) + Math.min(line[0]?.h ?? 0, 24) / 12;
     if (score > bestScore) {
       bestScore = score;
       best = value;
     }
+    if (decimal && midX > width * 0.58) axis.push({ price: value, y: midY / height });
   }
-  return best;
+  const scale = axis.filter((mark, index) => axis.findIndex((other) => Math.abs(other.y - mark.y) < 0.015 && Math.abs(other.price - mark.price) / mark.price < 0.0002) === index);
+  return { quote: best, axis: scale };
+}
+
+/** Reads a price printed on the chart screenshot. Returns null when the digits are not clear. */
+export function readScreenshotPrice(width: number, height: number, data: Uint8ClampedArray): number | null {
+  return readPriceMarks(width, height, data).quote;
 }
 
 export async function analyzeImageElement(
@@ -796,7 +854,9 @@ export async function analyzeImageElement(
     quoteCtx.imageSmoothingEnabled = false;
     quoteCtx.drawImage(image, 0, 0, qw, qh);
     const quotePixels = quoteCtx.getImageData(0, 0, qw, qh);
-    report.quote = readScreenshotPrice(qw, qh, quotePixels.data) ?? report.quote;
+    const finer = readPriceMarks(qw, qh, quotePixels.data);
+    report.quote = finer.quote ?? report.quote;
+    if (finer.axis.length >= 2) report.axis = finer.axis;
   }
   return report;
 }

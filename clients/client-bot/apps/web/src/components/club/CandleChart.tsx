@@ -14,11 +14,13 @@ export function CandleChart({
   resetKey,
   className = 'h-80',
   marker,
+  sell = false,
 }: {
   bars: CandleBar[];
   resetKey: string;
   className?: string;
   marker?: 'BUY' | 'SELL' | null;
+  sell?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -49,7 +51,7 @@ export function CandleChart({
       timeScale: {
         borderColor: 'rgba(255,255,255,0.12)',
         timeVisible: true,
-        secondsVisible: true,
+        secondsVisible: false,
       },
       crosshair: { vertLine: { color: 'rgba(0,229,138,0.35)' }, horzLine: { color: 'rgba(0,229,138,0.35)' } },
       handleScroll: true,
@@ -59,7 +61,6 @@ export function CandleChart({
           timeZone: 'Europe/Prague',
           hour: '2-digit',
           minute: '2-digit',
-          second: '2-digit',
         }),
       },
     });
@@ -90,6 +91,7 @@ export function CandleChart({
     const price = bars[bars.length - 1]?.close ?? 1;
     series.applyOptions({
       priceFormat: { type: 'price', precision: digits(price), minMove: 10 ** -digits(price) },
+      priceLineColor: sell ? '#fb7185' : '#00E58A',
     });
     const data = bars.map((bar) => ({
       time: bar.time as UTCTimestamp,
@@ -127,7 +129,7 @@ export function CandleChart({
     } else {
       series.setMarkers([]);
     }
-  }, [bars, marker]);
+  }, [bars, marker, sell]);
 
   return <div ref={host} className={`${className} w-full`} />;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Asset } from '../../types';
-import { analyzeImageElement, type ChartFactor, type ChartVisionReport } from '../../services/chart-vision';
+import { analyzeImageElement, type ChartVisionReport } from '../../services/chart-vision';
 import { readChartHistory, saveChartAnalysis, type SavedChartAnalysis } from '../../services/ai-signal-history';
 import { CandleChart } from './CandleChart';
 import type { CandleBar } from '../../services/market-candles';
@@ -114,20 +114,47 @@ async function thumbFromFile(file: File): Promise<string> {
   }
 }
 
-function seenBars(report: ChartVisionReport, anchor: number): CandleBar[] {
-  const levels = report.bars.map((bar) => 1 - bar.close);
-  const lastLevel = levels[levels.length - 1] ?? 0;
-  const span = Math.max(0.015, Math.max(...levels) - Math.min(...levels));
-  const band = anchor >= 1000 ? anchor * 0.0035 : anchor >= 50 ? anchor * 0.0014 : anchor * 0.0011;
+function axisPrice(report: ChartVisionReport, y: number): number | null {
+  const marks = report.axis ?? [];
+  if (marks.length < 2) return null;
+  const meanY = marks.reduce((sum, mark) => sum + mark.y, 0) / marks.length;
+  const meanP = marks.reduce((sum, mark) => sum + mark.price, 0) / marks.length;
+  let num = 0;
+  let den = 0;
+  marks.forEach((mark) => {
+    num += (mark.y - meanY) * (mark.price - meanP);
+    den += (mark.y - meanY) ** 2;
+  });
+  if (den === 0) return null;
+  const slope = num / den;
+  if (!(slope < 0)) return null;
+  return meanP + slope * (y - meanY);
+}
+
+function seenBars(report: ChartVisionReport, anchor: number, stepSeconds: number): CandleBar[] {
+  const ys = report.bars.flatMap((bar) => [bar.open, bar.high, bar.low, bar.close]);
+  const top = Math.min(...ys);
+  const bottom = Math.max(...ys);
+  const span = Math.max(0.012, bottom - top);
+  const band = anchor >= 1000 ? anchor * 0.0035 : anchor >= 50 ? anchor * 0.0016 : anchor * 0.0018;
+  const last = report.bars[report.bars.length - 1];
+  const axisLast = last ? axisPrice(report, last.close) : null;
+  const trustAxis = axisLast != null && Math.abs(axisLast - anchor) / anchor < 0.004;
+  const relative = (y: number) => anchor + ((last?.close ?? y) - y) / span * band;
+  const priceOf = (y: number) => {
+    if (!trustAxis || !last) return relative(y);
+    const raw = axisPrice(report, y);
+    return raw == null ? relative(y) : raw + (anchor - axisLast);
+  };
   const now = Math.floor(Date.now() / 1000);
+  const step = Math.max(60, stepSeconds);
   return report.bars.map((bar, index) => {
-    const priceOf = (y: number) => anchor + ((1 - y) - lastLevel) / span * band;
     const open = priceOf(bar.open);
     const close = priceOf(bar.close);
     const high = priceOf(Math.min(bar.high, bar.low));
     const low = priceOf(Math.max(bar.high, bar.low));
     return {
-      time: now - (report.bars.length - 1 - index) * 60,
+      time: now - (report.bars.length - 1 - index) * step,
       open,
       close,
       high: Math.max(high, open, close),
@@ -137,35 +164,15 @@ function seenBars(report: ChartVisionReport, anchor: number): CandleBar[] {
   });
 }
 
-function AnalysisBlock({ title, items }: { title: string; items: ChartFactor[] }) {
-  if (items.length === 0) return null;
-  return (
-    <div>
-      <p className="text-sm text-[#F5F7F6]">{title}</p>
-      <div className="mt-2 space-y-2">
-        {items.map((factor) => (
-          <div key={factor.title}>
-            <p className="text-[11px] tracking-[0.1em] text-[#d7ebe3]">{factor.title} · {factor.result}</p>
-            <p className="text-[12px] leading-relaxed text-[#84958F]">{factor.detail}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function DealTimer({ seconds, total, sell }: { seconds: number; total: number; sell: boolean }) {
   const left = total > 0 ? Math.max(0, Math.min(1, seconds / total)) : 0;
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
   const label = `${minutes}:${String(rest).padStart(2, '0')}`;
   return (
-    <div>
-      <div className="flex items-end justify-between">
-        <p className="font-sharp text-[2.6rem] leading-none tracking-wide text-[#F5F7F6]">{label}</p>
-        <p className="pb-1 text-[10px] tracking-[0.28em] text-[#84958F]">ДО ЕКСПІРАЦІЇ</p>
-      </div>
-      <div className="mt-2 h-[2px] overflow-hidden bg-white/10">
+    <div className="flex items-center gap-3">
+      <p className="font-sharp w-12 text-lg leading-none tracking-wide text-[#F5F7F6]">{label}</p>
+      <div className="h-[2px] flex-1 overflow-hidden bg-white/10">
         <motion.div
           className="h-full"
           animate={{ width: `${left * 100}%` }}
@@ -212,7 +219,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const strength = report?.status === 'signal' ? dealStrength(report) : null;
   const totalSeconds = Math.max(1, Math.round(dealDuration(timeframe) / 1000));
   const secondsLeft = phase === 'live' ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0;
-  const chartBars = report?.status === 'signal' && entry != null ? seenBars(report, entry) : [];
+  const chartBars = report?.status === 'signal' && entry != null ? seenBars(report, entry, Math.round(timeframeToMs(timeframe) / 1000)) : [];
 
   useEffect(() => {
     if (screen !== 'result' || phase !== 'live') return;
@@ -446,10 +453,10 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Експірація</p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
+              <p className="text-[11px] uppercase tracking-[0.16em] text-[#84958F]">Час угоди</p>
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
                 {TIMEFRAMES.map((item) => (
-                  <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`rounded-2xl py-3 text-xs font-semibold ${timeframe === item.id ? 'bg-[#00E58A]/20 text-[#00E58A] ring-1 ring-[#00E58A]/50' : 'bg-[#06140F] text-[#84958F]'}`}>
+                  <button key={item.id} type="button" onClick={() => setTimeframe(item.id)} className={`shrink-0 rounded-full px-3 py-2 text-[11px] ${timeframe === item.id ? 'bg-[#00E58A] text-[#04140e]' : 'border border-white/10 text-[#84958F]'}`}>
                     {item.label}
                   </button>
                 ))}
@@ -529,28 +536,25 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               <>
                 <div className="overflow-hidden border border-white/15 bg-[#070d0b]">
                   <div className={`h-[2px] ${sell ? 'bg-rose-400' : 'bg-[#00E58A]'}`} />
-                  <div className="px-4 pb-4 pt-4">
-                    <p className="text-[10px] tracking-[0.28em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
-                    <motion.p
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className={`font-sharp mt-1 text-5xl leading-none tracking-[0.06em] ${sell ? 'text-rose-300' : 'text-[#00E58A]'}`}
-                    >
-                      {sell ? 'ВНИЗ' : 'ВГОРУ'}
-                    </motion.p>
-                    <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-[12px]">
-                      <p className="text-[#84958F]">Ціна зі знімка</p>
-                      <p className="text-right text-[#F5F7F6]">{entry != null ? formatEntry(entry) : 'не розпізнана'}</p>
-                      <p className="text-[#84958F]">Таймфрейм</p>
-                      <p className="text-right text-[#F5F7F6]">{tfLabel}</p>
-                      <p className="text-[#84958F]">Експірація</p>
-                      <p className="text-right text-[#F5F7F6]">{tfLabel}</p>
-                      <p className="text-[#84958F]">Сила</p>
-                      <p className="text-right text-[#F5F7F6]">{strength}%</p>
-                      <p className="text-[#84958F]">Час сигналу</p>
-                      <p className="text-right text-[#F5F7F6]">{pragueStamp(analyzedAt)}</p>
+                  <div className="px-4 py-3">
+                    <div className="flex items-end justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] tracking-[0.22em] text-[#84958F]">{cover > 0 ? `ПЕРЕКРИТТЯ ${cover}` : asset}</p>
+                        <motion.p
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className={`font-sharp mt-1 text-[1.65rem] leading-none tracking-[0.08em] ${sell ? 'text-rose-300' : 'text-[#00E58A]'}`}
+                        >
+                          {sell ? 'ВНИЗ' : 'ВГОРУ'}
+                        </motion.p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] tracking-[0.14em] text-[#84958F]">Ціна зі знімка</p>
+                        <p className="font-sharp mt-1 text-lg leading-none text-[#F5F7F6]">{entry != null ? formatEntry(entry) : 'не розпізнана'}</p>
+                      </div>
                     </div>
-                    {phase === 'live' && <div className="mt-4"><DealTimer seconds={secondsLeft} total={totalSeconds} sell={sell} /></div>}
+                    <p className="mt-3 text-[11px] text-[#84958F]">{tfLabel} · сила {strength}% · {pragueStamp(analyzedAt)}</p>
+                    {phase === 'live' && <div className="mt-3"><DealTimer seconds={secondsLeft} total={totalSeconds} sell={sell} /></div>}
                   </div>
                 </div>
 
@@ -568,28 +572,30 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                 {chartBars.length >= 2 && entry != null && (
                   <div className="overflow-hidden border border-white/10 bg-[#070d0b]">
                     <p className="px-3 pt-3 text-[10px] tracking-[0.16em] text-[#84958F]">Реконструкція зі знімка · {formatEntry(entry)}</p>
-                    <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-72" marker={report.direction} />
+                    <CandleChart bars={chartBars} resetKey={`${analyzedAt}:${entry}:${cover}`} className="h-64" marker={report.direction} sell={sell} />
                   </div>
                 )}
 
-                <section className="space-y-3 border border-white/10 bg-[#070d0b] px-4 py-4">
-                  <p className="text-[10px] tracking-[0.28em] text-[#00E58A]">ДЕТАЛЬНИЙ АНАЛІЗ AI</p>
-                  <AnalysisBlock title="Структура ринку" items={report.factors.filter((factor) => factor.group === 'structure')} />
-                  <AnalysisBlock title="Свічковий аналіз" items={report.factors.filter((factor) => factor.group === 'candle')} />
-                  <div>
-                    <p className="text-sm text-[#F5F7F6]">Індикатори</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-[#84958F]">Числа нижче пораховані з реконструйованих свічок знімка. Живої стрічки індикаторів тут немає.</p>
-                    <div className="mt-2 space-y-2">
-                      {report.indicators.map((item) => (
-                        <div key={item.name}>
-                          <p className="text-[11px] tracking-[0.12em] text-[#00E58A]">{item.name} · {item.value}</p>
-                          <p className="text-[12px] leading-relaxed text-[#84958F]">{item.note}</p>
-                        </div>
-                      ))}
-                    </div>
+                <section className="border border-white/10 bg-[#070d0b] px-4 py-3">
+                  <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">РОЗБІР</p>
+                  <div className="mt-2 space-y-1">
+                    {report.factors.filter((factor) => factor.group !== 'indicator').slice(0, 4).map((factor) => (
+                      <p key={factor.title} className="text-[12px] text-[#d7ebe3]">{factor.title} · {factor.result}</p>
+                    ))}
                   </div>
-                  <AnalysisBlock title="Імпульс" items={report.factors.filter((factor) => factor.title === 'Імпульс')} />
-                  <AnalysisBlock title="Обґрунтування входу" items={report.factors.filter((factor) => factor.group === 'summary')} />
+                  <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{report.summary}</p>
+                  {report.indicators.some((item) => item.value !== 'немає на знімку') && (
+                    <>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {report.indicators.filter((item) => item.value !== 'немає на знімку').map((item) => (
+                          <span key={item.name} className="border border-white/10 px-2 py-1 text-[10px] tracking-wide text-[#F5F7F6]">
+                            {item.name} {item.value}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[10px] text-[#84958F]">Лише з видимих свічок на знімку.</p>
+                    </>
+                  )}
                 </section>
               </>
             )}
