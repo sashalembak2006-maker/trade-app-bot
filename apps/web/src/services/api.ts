@@ -95,6 +95,52 @@ export interface UserProfile {
   signalCount?: number;
 }
 
+export interface SignalQuota {
+  limited: boolean;
+  allowed: boolean;
+  blocked: boolean;
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  managerUrl?: string;
+  code?: string;
+}
+
+async function fetchSignalQuota(path: string, method: 'GET' | 'POST'): Promise<SignalQuota> {
+  const url = `${getApiBase()}${path}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url, {
+      method,
+      signal: controller.signal,
+      headers: headers(),
+      body: method === 'POST' ? '{}' : undefined,
+    });
+    const body = (await res.json().catch(() => ({}))) as SignalQuota & { error?: string; code?: string };
+    if (res.status === 429 && body.code === 'DAILY_LIMIT') {
+      return { ...body, limited: true, allowed: false, blocked: true };
+    }
+    if (!res.ok) {
+      throw Object.assign(new Error(body.error ?? `API ${res.status}`), {
+        code: body.code,
+        status: res.status,
+      }) as ApiError;
+    }
+    return body;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') {
+      throw Object.assign(new Error('Час очікування вичерпано'), { code: 'TIMEOUT' }) as ApiError;
+    }
+    if (e instanceof TypeError) {
+      throw Object.assign(new Error('Сервер недоступний'), { code: 'NETWORK' }) as ApiError;
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface AccessStatus {
   status: string;
   accessLevel: string;
@@ -203,6 +249,8 @@ export const api = {
       body: JSON.stringify(body),
       timeoutMs: 8000,
     }),
+  getSignalQuota: () => fetchSignalQuota('/api/signals/quota', 'GET'),
+  consumeSignalQuota: () => fetchSignalQuota('/api/signals/quota/consume', 'POST'),
   calculate: (body: Record<string, unknown>) =>
     fetchJson<CalculatorResult>('/api/calculator', { method: 'POST', body: JSON.stringify(body) }),
   getNews: () => fetchJson<NewsItem[]>('/api/news', { timeoutMs: 6000 }),

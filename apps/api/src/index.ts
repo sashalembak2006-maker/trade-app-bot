@@ -14,6 +14,7 @@ import { log, requestLogger } from './logger.js';
 import { setBridgeSyntheticFallback, setBridgeAnchoredPulse } from '@trade-app/shared';
 import { getMarketStatus } from './market.js';
 import { startBridgeMonitor } from './services/bridge-status.js';
+import { ensureDailySignalTable } from './services/signal-quota.js';
 
 /** Real PO prices only — never synthetic micro-ticks unless explicitly enabled. */
 const isPlatformBridge = process.env.MARKET_DATA_MODE?.trim() === 'platform';
@@ -105,6 +106,8 @@ startBridgeMonitor();
 
 seedAdmin()
   .catch((e) => log.error('Admin seed failed', e instanceof Error ? e.message : e))
+  .then(() => ensureDailySignalTable())
+  .catch((e) => log.error('Daily signal quota table failed', e instanceof Error ? e.message : e))
   .finally(() => {
     server.listen(PORT, '0.0.0.0', () => {
       log.info(`PRIME TRADE BOT API: http://127.0.0.1:${PORT}`);

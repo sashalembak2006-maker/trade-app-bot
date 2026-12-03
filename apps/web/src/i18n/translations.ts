@@ -129,6 +129,14 @@ const t = {
       '1) Pocket Option відкритий у Chrome → F5\n2) Розширення → Reload → «Перевірити backend» → має бути POST OK\n3) Закрий і відкрий бота в Telegram',
     noAssetsYet: 'Активів ще немає',
     enableDemoModeNow: 'Увімкнути Demo Mode (тестовий режим)',
+    dailyLimitTitle: 'Ліміт закінчено',
+    dailyLimitUpdate: 'Сьогодні у нас була обнова. З завтрашнього дня у вас буде можливість брати лише 10 сигналів.',
+    dailyLimitRule: 'У вас буде обмежений ліміт — 10 сигналів на день.',
+    dailyLimitManager:
+      'Якщо вам щось не підходить, напишіть менеджеру щодо покупки без ліміту. Безліміт на цілий день можна придбати — ціну узгодите з менеджером.',
+    dailyLimitTomorrow: 'Нові 10 сигналів відкриються завтра.',
+    dailyLimitContact: 'Написати менеджеру',
+    dailyLimitBadge: '10 сигналів на день',
   },
   en: {
     appName: 'PRIME TRADE BOT',
@@ -258,6 +266,14 @@ const t = {
       'Open Pocket Option trading terminal → F5 → extension popup must show Connected ✓. Then refresh /api/health — bridge.connected should be true.',
     noAssetsYet: 'No assets yet',
     enableDemoModeNow: 'Enable Demo Mode (test)',
+    dailyLimitTitle: 'Daily limit reached',
+    dailyLimitUpdate: 'We shipped an update today. From tomorrow you can take only 10 signals.',
+    dailyLimitRule: 'Your limit is 10 signals per day.',
+    dailyLimitManager:
+      'If this does not suit you, message the manager about unlimited access. You can buy a full day without a limit — the price is agreed with the manager.',
+    dailyLimitTomorrow: 'A fresh 10 signals open tomorrow.',
+    dailyLimitContact: 'Message the manager',
+    dailyLimitBadge: '10 signals a day',
   },
 } as const;
 

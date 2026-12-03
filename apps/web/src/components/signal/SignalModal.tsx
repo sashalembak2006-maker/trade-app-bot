@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/translations';
-import { api, type ApiError } from '../../services/api';
+import { api, type ApiError, type SignalQuota } from '../../services/api';
 import { logger } from '../../services/logger';
 import { hapticFeedback, hapticSuccess } from '../../services/telegram';
 import { useTelegram } from '../../hooks/useTelegram';
@@ -175,6 +175,90 @@ function OutcomeBanner({
   );
 }
 
+function openManager(url: string) {
+  const wa = window.Telegram?.WebApp;
+  if (url.includes('t.me') && wa?.openTelegramLink) {
+    wa.openTelegramLink(url);
+    return;
+  }
+  if (wa?.openLink) {
+    wa.openLink(url);
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function DailyLimitCard({
+  t,
+  managerUrl,
+}: {
+  t: ReturnType<typeof useT>;
+  managerUrl?: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 18, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: 'spring', damping: 22, stiffness: 280 }}
+      className="relative overflow-hidden rounded-3xl border border-prime-gold/45 bg-gradient-to-b from-[#1c1608] via-black to-black px-5 py-6 text-center shadow-[0_0_48px_rgba(212,175,55,0.2)]"
+    >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(212,175,55,0.28),transparent_62%)]" />
+      <motion.div
+        className="relative mx-auto mb-5 flex h-[92px] w-[92px] items-center justify-center"
+        initial={{ scale: 0.2, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', damping: 11, stiffness: 220, delay: 0.04 }}
+      >
+        <motion.span
+          className="absolute inset-0 rounded-full border border-prime-gold/40"
+          animate={{
+            boxShadow: [
+              '0 0 0 rgba(212,175,55,0)',
+              '0 0 36px rgba(212,175,55,0.55)',
+              '0 0 0 rgba(212,175,55,0)',
+            ],
+          }}
+          transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+        />
+        <span className="relative flex h-[74px] w-[74px] items-center justify-center rounded-full border border-prime-gold/70 bg-gradient-to-br from-prime-gold/30 via-black to-black">
+          <svg viewBox="0 0 24 24" className="h-8 w-8 text-prime-gold-light" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" strokeLinecap="round" />
+          </svg>
+          <span className="absolute -bottom-1 -right-1 flex h-7 min-w-7 items-center justify-center rounded-full border border-prime-gold bg-[#0a0800] px-1 font-display text-[10px] font-bold text-prime-gold-light">
+            10
+          </span>
+        </span>
+      </motion.div>
+
+      <p className="font-display text-[10px] font-semibold uppercase tracking-[0.42em] text-prime-gold/70">
+        PRIME TRADE
+      </p>
+      <h3 className="font-display mt-2 text-[22px] font-bold tracking-wide text-prime-gold-light text-glow-gold">
+        {t.dailyLimitTitle}
+      </h3>
+      <div className="mx-auto mt-4 inline-flex rounded-full border border-prime-gold/40 bg-prime-gold/10 px-3 py-1">
+        <span className="font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-prime-gold-light">
+          {t.dailyLimitBadge}
+        </span>
+      </div>
+      <p className="font-serif mt-4 text-[15px] leading-relaxed text-slate-100">{t.dailyLimitUpdate}</p>
+      <p className="font-serif mt-3 text-[15px] leading-relaxed text-prime-gold-light">{t.dailyLimitRule}</p>
+      <p className="mt-3 text-[13px] leading-relaxed text-slate-400">{t.dailyLimitManager}</p>
+      <p className="mt-4 text-[11px] uppercase tracking-[0.18em] text-slate-500">{t.dailyLimitTomorrow}</p>
+      {managerUrl && (
+        <button
+          type="button"
+          onClick={() => openManager(managerUrl)}
+          className="btn-gold mt-5 w-full rounded-2xl py-3.5 text-sm"
+        >
+          {t.dailyLimitContact}
+        </button>
+      )}
+    </motion.div>
+  );
+}
+
 function StatCard({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className={`rounded-xl border p-3 ${accent ? 'border-prime-gold/35 bg-prime-gold/10' : 'border-white/[0.06] bg-black/40'}`}>
@@ -196,7 +280,9 @@ export function SignalModal() {
   const t = useT(language);
   useTelegram();
   const settledRef = useRef(false);
+  const quotaLimitedRef = useRef(false);
   const [loadingTitle, setLoadingTitle] = useState('');
+  const [signalLimit, setSignalLimit] = useState<SignalQuota | null>(null);
 
   const liveAsset =
     selectedAsset &&
@@ -214,6 +300,11 @@ export function SignalModal() {
   useEffect(() => {
     return () => abortActiveSignalRequest();
   }, []);
+
+  useEffect(() => {
+    setSignalLimit(null);
+    quotaLimitedRef.current = false;
+  }, [selectedAsset?.symbol]);
 
   useEffect(() => {
     if (!selectedAsset) return;
@@ -413,12 +504,58 @@ export function SignalModal() {
     logger.info('Signal', 'received', result.direction, `${result.confidence}%`, entryPrice);
   };
 
+  const emitSignalIfAllowed = async (
+    entryPrice: number,
+    meta?: { source?: string; storePrice?: number | null },
+  ) => {
+    if (quotaLimitedRef.current) {
+      try {
+        const quota = await api.consumeSignalQuota();
+        if (!quota.allowed || quota.blocked) {
+          setSignalLimit({ ...quota, limited: true, allowed: false, blocked: true });
+          setSignalPhase('idle');
+          hapticFeedback('heavy');
+          window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('warning');
+          return;
+        }
+      } catch (e) {
+        logger.error('Signal', 'quota consume failed', (e as ApiError).code, (e as ApiError).message);
+        setSignalError(t.errorSignal);
+        setSignalPhase('idle');
+        hapticFeedback('heavy');
+        return;
+      }
+    }
+    emitSignal(entryPrice, meta);
+  };
+
   const handleGetSignal = async (opts?: { keepMultiplier?: boolean }) => {
     if (!selectedAsset) return;
 
     if (!accessStatus?.hasAppAccess) {
       setSignalError(t.noSignalAccess);
       return;
+    }
+
+    setSignalLimit(null);
+    try {
+      const quota = await api.getSignalQuota();
+      quotaLimitedRef.current = quota.limited === true;
+      if (quota.blocked || (quota.limited && quota.remaining === 0)) {
+        setSignalError(null);
+        setSignalLimit({ ...quota, limited: true, allowed: false, blocked: true });
+        hapticFeedback('heavy');
+        window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('warning');
+        return;
+      }
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.code === 'DAILY_LIMIT_UNAVAILABLE') {
+        setSignalError(t.errorSignal);
+        hapticFeedback('heavy');
+        return;
+      }
+      quotaLimitedRef.current = false;
     }
 
     if (marketStatus && !marketStatus.configured) {
@@ -465,7 +602,7 @@ export function SignalModal() {
         if (verified.code === 'NO_PRICE') {
           const fallback = resolveEntryPrice(selectedAsset!.symbol, selectedAsset);
           if (fallback != null) {
-            emitSignal(fallback, { source: 'bridge_api', storePrice: fallback });
+            void emitSignalIfAllowed(fallback, { source: 'bridge_api', storePrice: fallback });
             return;
           }
           errText = collectorOk || bridgeOk ? t.collectorPriceWait : t.collectorAuthExpired;
@@ -477,7 +614,7 @@ export function SignalModal() {
         hapticFeedback('heavy');
         return;
       }
-      emitSignal(verified.data.price, {
+      void emitSignalIfAllowed(verified.data.price, {
         source: verified.data.source,
         storePrice: verified.data.storePrice,
       });
@@ -626,7 +763,11 @@ export function SignalModal() {
             </button>
           </div>
 
-          {liveAsset.payout < 60 && signalPhase === 'idle' && (
+          {signalPhase === 'idle' && signalLimit && (
+            <DailyLimitCard t={t} managerUrl={signalLimit.managerUrl} />
+          )}
+
+          {liveAsset.payout < 60 && signalPhase === 'idle' && !signalLimit && (
             <div className="mb-3 rounded-xl border border-neon-yellow/30 bg-neon-yellow/10 px-3 py-2 text-xs text-neon-yellow">
               ⚠️ {t.lowPayout}
             </div>
@@ -638,7 +779,7 @@ export function SignalModal() {
             </div>
           )}
 
-          {signalPhase === 'idle' && signalError && (
+          {signalPhase === 'idle' && signalError && !signalLimit && (
             <div className="mb-4 rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-center">
               <span className="text-3xl">⚠️</span>
               <p className="mt-2 text-sm font-bold text-red-300">{signalError}</p>
@@ -664,7 +805,7 @@ export function SignalModal() {
             </div>
           )}
 
-          {signalPhase === 'idle' && (
+          {signalPhase === 'idle' && !signalLimit && (
             <>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-prime-gold/80">{t.expiration}</p>
               <div className="mb-5 flex flex-wrap gap-2">
