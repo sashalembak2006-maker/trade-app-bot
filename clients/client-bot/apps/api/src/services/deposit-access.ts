@@ -5,7 +5,7 @@ export type DepositTier = 'none' | 'basic' | 'vip';
 
 export function minDepositAmount(): number {
   const value = Number(process.env.MIN_DEPOSIT_AMOUNT);
-  return Number.isFinite(value) && value > 0 ? value : 10;
+  return Number.isFinite(value) && value > 0 ? value : 50;
 }
 
 export function vipDepositAmount(): number {

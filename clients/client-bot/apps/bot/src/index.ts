@@ -15,7 +15,8 @@ const webAppUrl =
   process.env.WEBAPP_URL ?? 'http://127.0.0.1:5174';
 const pocketUrl = process.env.POCKET_REFERRAL_URL ?? 'https://pocketoption.com';
 const depositUrl = process.env.DEPOSIT_URL ?? pocketUrl;
-const questionUrl = process.env.QUESTION_URL || process.env.SUPPORT_URL || 'https://t.me/damir/manager';
+const questionUrl = process.env.QUESTION_URL || process.env.SUPPORT_URL || 'https://t.me/damir_traiders';
+const managerUrl = 'https://t.me/damir_traiders';
 const requiredChannelId = process.env.REQUIRED_CHANNEL_ID || '-1005629715424';
 const requiredChannelUrl = process.env.REQUIRED_CHANNEL_URL || 'https://t.me/+Fqq5tEQM3fowOTI0';
 const autoInviteOnSubscribe = !['false', '0', 'no'].includes(
@@ -157,7 +158,7 @@ function money(amount: number | null | undefined): string {
 
 function depositFacts(credited?: number) {
   return {
-    min: process.env.MIN_DEPOSIT_AMOUNT ?? '10',
+    min: process.env.MIN_DEPOSIT_AMOUNT ?? '50',
     recommended: process.env.RECOMMENDED_DEPOSIT_AMOUNT ?? '300',
     vip: process.env.VIP_DEPOSIT_AMOUNT ?? '888',
     credited: money(credited),
@@ -219,17 +220,23 @@ async function sendRegistrationStep(ctx: Context, lang: Lang) {
 
 async function sendDepositStep(ctx: Context, lang: Lang, credited?: number) {
   const text = copy(lang);
-  const caption = `${botDisplayName}\n${text.depositStep(depositFacts(credited))}`;
-  const reply_markup = new InlineKeyboard().url(text.topUpBtn, depositUrl).row().text(text.checkDepositBtn, 'menu:check_deposit');
+  const caption = text.depositStep(depositFacts(credited));
+  const reply_markup = new InlineKeyboard()
+    .url(text.topUpBtn, depositUrl)
+    .row()
+    .text(text.checkDepositBtn, 'menu:check_deposit')
+    .row()
+    .url(text.managerBtn, managerUrl);
+  const extra = { caption, reply_markup, parse_mode: 'HTML' as const };
   try {
     if (existsSync(depositImagePath)) {
-      await ctx.replyWithPhoto(new InputFile(depositImagePath), { caption, reply_markup });
+      await ctx.replyWithPhoto(new InputFile(depositImagePath), extra);
       return;
     }
   } catch (e) {
     logBot('warn', 'deposit photo failed, sending text', e instanceof Error ? e.message : e);
   }
-  await ctx.reply(caption, { reply_markup }).catch(() => undefined);
+  await ctx.reply(caption, { reply_markup, parse_mode: 'HTML' }).catch(() => undefined);
 }
 
 async function sendLanguageMenu(ctx: Context) {
@@ -384,7 +391,7 @@ bot.callbackQuery('menu:instruction', async (ctx) => {
   const lang = langOf(user, from?.id ?? 0);
   const text = copy(lang);
   await ctx.answerCallbackQuery();
-  await ctx.reply(text.instruction(process.env.MIN_DEPOSIT_AMOUNT ?? '100'), {
+  await ctx.reply(text.instruction(process.env.MIN_DEPOSIT_AMOUNT ?? '50'), {
     parse_mode: 'Markdown',
     reply_markup: new InlineKeyboard().url(text.registerLink, pocketUrl).row().url(text.depositLink, depositUrl),
   });
@@ -474,7 +481,7 @@ bot.callbackQuery('menu:check_deposit', async (ctx) => {
       await sendWelcomeMessage(ctx, true, lang);
       return;
     }
-    await ctx.reply(text.depositWaiting(money(result.amount), process.env.MIN_DEPOSIT_AMOUNT ?? '10'));
+    await ctx.reply(text.depositWaiting(money(result.amount), process.env.MIN_DEPOSIT_AMOUNT ?? '50'));
   } catch (e) {
     const msg = e instanceof Error ? e.message : '';
     logBot('warn', 'deposit check failed', msg);

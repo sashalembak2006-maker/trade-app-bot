@@ -188,7 +188,7 @@ router.post('/deposit-claim', async (req, res) => {
     return res.status(400).json({ error: 'Register first — platformAccountId required', code: 'NOT_REGISTERED' });
   }
 
-  const amount = Number(req.body?.amount) || Number(process.env.MIN_DEPOSIT_AMOUNT) || 100;
+  const amount = Number(req.body?.amount) || Number(process.env.MIN_DEPOSIT_AMOUNT) || 50;
   const proofText = req.body?.proofText ? String(req.body.proofText) : undefined;
 
   const request = await prisma.depositRequest.create({

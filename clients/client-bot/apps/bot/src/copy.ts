@@ -23,6 +23,7 @@ export type BotCopy = {
   depositStep: (input: { min: string; recommended: string; vip: string; credited: string }) => string;
   topUpBtn: string;
   checkDepositBtn: string;
+  managerBtn: string;
   depositWaiting: (credited: string, min: string) => string;
   depositReady: string;
   checkIdBtn: string;
@@ -91,24 +92,27 @@ const uk: BotCopy = {
     'Старий акаунт не підійде. Потрібен новий, створений саме з цього посилання.\n' +
     'Поки ID не підтверджено, цей крок лишається відкритим. Далі буде депозит.',
   depositStep: ({ min, recommended, vip, credited }) =>
-    'Крок 02 · Capital Activation\n\n' +
-    'ID верифіковано. Залишилось поповнення для доступу до терміналу.\n\n' +
-    'Базовий доступ\n' +
-    `► Мінімум: $${min}\n` +
-    `► Рекомендовано: $${recommended}\n` +
-    `► Зараховано: $${credited}\n\n` +
-    'VIP STATUS\n' +
-    `► VIP від сумарного депозиту $${vip}\n` +
-    `► Одним поповненням: $${vip} без бонусів\n` +
-    '► Без промокоду — інакше VIP може не активуватися\n' +
-    '► VIP-сигнали: 10 пар OTC (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, до 3 перекриттів\n\n' +
-    'Після депозиту доступ активується автоматично (1–2 хв). Кнопка «Перевірити депозит» — якщо статус затримується.',
+    '<b>Клуб Даміра | Trading Bot</b> 💎\n\n' +
+    '<b>Крок 02 · Активація капіталу</b>\n\n' +
+    'ID успішно верифіковано. Для отримання доступу до торгового терміналу поповніть баланс.\n\n' +
+    '<b>БАЗОВИЙ ДОСТУП</b>\n' +
+    `▪️ Мінімальний депозит: <b>$${min}</b>\n` +
+    `▪️ Рекомендовано: <b>$${recommended}</b>\n` +
+    `▪️ Зараховано: <b>$${credited}</b>\n\n` +
+    '<b>VIP STATUS</b> 👑\n' +
+    `▪️ Від $${vip} сумарного депозиту\n` +
+    `▪️ Активація одним поповненням: <b>$${vip} без бонусів</b>\n` +
+    "▪️ Обов'язково без промокоду\n\n" +
+    'Після зарахування депозиту доступ активується автоматично протягом 1–2 хвилин.\n\n' +
+    '<b>ЯКЩО ДЕПОЗИТ ЗРОБЛЕНО, А ДОСТУП НЕ ОТРИМАНО:</b>\n\n' +
+    "Натисніть кнопку <b>«Зв'язатися з менеджером»</b> та надішліть йому ID свого акаунту. Менеджер перевірить депозит і надасть доступ вручну.",
   topUpBtn: 'ПОПОВНИТИ БАЛАНС',
   checkDepositBtn: 'ПЕРЕВІРИТИ ДЕПОЗИТ',
+  managerBtn: "👤 Зв'язатися з менеджером",
   depositWaiting: (credited, min) =>
     'Депозит ще не зараховано.\n\n' +
     `Зараховано: $${credited}\n` +
-    `Мінімум: $${min}\n\n` +
+    `Мінімальний депозит: $${min}\n\n` +
     'Поповнення зазвичай доходить за 1–2 хвилини. Після цього натисніть «Перевірити депозит» ще раз.',
   depositReady: 'Депозит підтверджено. Термінал відкрито.',
   checkIdBtn: 'Перевірити ID',
@@ -204,24 +208,27 @@ const ru: BotCopy = {
     'Старый аккаунт не подойдёт. Нужен новый, созданный именно по этой ссылке.\n' +
     'Пока ID не подтверждён, этот шаг остаётся открытым. Дальше будет депозит.',
   depositStep: ({ min, recommended, vip, credited }) =>
-    'Шаг 02 · Capital Activation\n\n' +
-    'ID верифицирован. Осталось пополнение для доступа к терминалу.\n\n' +
-    'Базовый доступ\n' +
-    `► Минимум: $${min}\n` +
-    `► Рекомендовано: $${recommended}\n` +
-    `► Зачислено: $${credited}\n\n` +
-    'VIP STATUS\n' +
-    `► VIP от суммарного депозита $${vip}\n` +
-    `► Одним пополнением: $${vip} без бонусов\n` +
-    '► Без промокода — иначе VIP может не активироваться\n' +
-    '► VIP-сигналы: 10 пар OTC (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, до 3 перекрытий\n\n' +
-    'После депозита доступ открывается автоматически (1–2 мин). Кнопка «Проверить депозит» — если статус задерживается.',
+    '<b>Клуб Дамира | Trading Bot</b> 💎\n\n' +
+    '<b>Шаг 02 · Активация капитала</b>\n\n' +
+    'ID успешно верифицирован. Для доступа к торговому терминалу пополните баланс.\n\n' +
+    '<b>БАЗОВЫЙ ДОСТУП</b>\n' +
+    `▪️ Минимальный депозит: <b>$${min}</b>\n` +
+    `▪️ Рекомендовано: <b>$${recommended}</b>\n` +
+    `▪️ Зачислено: <b>$${credited}</b>\n\n` +
+    '<b>VIP STATUS</b> 👑\n' +
+    `▪️ От $${vip} суммарного депозита\n` +
+    `▪️ Активация одним пополнением: <b>$${vip} без бонусов</b>\n` +
+    '▪️ Обязательно без промокода\n\n' +
+    'После зачисления депозита доступ открывается автоматически в течение 1–2 минут.\n\n' +
+    '<b>ЕСЛИ ДЕПОЗИТ СДЕЛАН, А ДОСТУП НЕ ОТКРЫЛСЯ:</b>\n\n' +
+    'Нажмите кнопку <b>«Связаться с менеджером»</b> и отправьте ему ID своего аккаунта. Менеджер проверит депозит и откроет доступ вручную.',
   topUpBtn: 'ПОПОЛНИТЬ БАЛАНС',
   checkDepositBtn: 'ПРОВЕРИТЬ ДЕПОЗИТ',
+  managerBtn: '👤 Связаться с менеджером',
   depositWaiting: (credited, min) =>
     'Депозит ещё не зачислен.\n\n' +
     `Зачислено: $${credited}\n` +
-    `Минимум: $${min}\n\n` +
+    `Минимальный депозит: $${min}\n\n` +
     'Пополнение обычно доходит за 1–2 минуты. После этого нажмите «Проверить депозит» ещё раз.',
   depositReady: 'Депозит подтверждён. Терминал открыт.',
   checkIdBtn: 'Проверить ID',
@@ -317,24 +324,27 @@ const en: BotCopy = {
     'An older account will not do. It has to be a new one, opened from this link.\n' +
     'This step stays open until the ID is confirmed. The deposit comes next.',
   depositStep: ({ min, recommended, vip, credited }) =>
-    'Step 02 · Capital Activation\n\n' +
-    'ID verified. A deposit is still required to open the terminal.\n\n' +
-    'Basic access\n' +
-    `► Minimum: $${min}\n` +
-    `► Recommended: $${recommended}\n` +
-    `► Credited: $${credited}\n\n` +
-    'VIP STATUS\n' +
-    `► VIP from a total deposit of $${vip}\n` +
-    `► One payment: $${vip} with no bonus\n` +
-    '► No promo code — otherwise VIP may not activate\n' +
-    '► VIP signals: 10 OTC pairs (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, up to 3 overlaps\n\n' +
-    'After the deposit, access opens automatically (1–2 min). Use “Check deposit” if the status is late.',
+    '<b>Damir Club | Trading Bot</b> 💎\n\n' +
+    '<b>Step 02 · Capital activation</b>\n\n' +
+    'Your ID is verified. Top up the balance to open the trading terminal.\n\n' +
+    '<b>BASIC ACCESS</b>\n' +
+    `▪️ Minimum deposit: <b>$${min}</b>\n` +
+    `▪️ Recommended: <b>$${recommended}</b>\n` +
+    `▪️ Credited: <b>$${credited}</b>\n\n` +
+    '<b>VIP STATUS</b> 👑\n' +
+    `▪️ From a total deposit of $${vip}\n` +
+    `▪️ One payment: <b>$${vip} with no bonus</b>\n` +
+    '▪️ No promo code\n\n' +
+    'After the deposit is credited, access opens automatically within 1–2 minutes.\n\n' +
+    '<b>IF YOU PAID AND ACCESS DID NOT OPEN:</b>\n\n' +
+    'Tap <b>“Contact the manager”</b> and send your account ID. The manager will check the deposit and open access manually.',
   topUpBtn: 'TOP UP BALANCE',
   checkDepositBtn: 'CHECK DEPOSIT',
+  managerBtn: '👤 Contact the manager',
   depositWaiting: (credited, min) =>
     'The deposit is not credited yet.\n\n' +
     `Credited: $${credited}\n` +
-    `Minimum: $${min}\n\n` +
+    `Minimum deposit: $${min}\n\n` +
     'A payment usually arrives in 1–2 minutes. Then tap “Check deposit” again.',
   depositReady: 'Deposit confirmed. The terminal is open.',
   checkIdBtn: 'Check ID',
@@ -430,24 +440,27 @@ const hi: BotCopy = {
     'पुराना खाता काम नहीं करेगा। खाता इसी लिंक से नया बना हो।\n' +
     'ID पुष्टि होने तक यह चरण खुला रहता है। इसके बाद जमा है।',
   depositStep: ({ min, recommended, vip, credited }) =>
-    'चरण 02 · Capital Activation\n\n' +
-    'ID पुष्टि हो गया। टर्मिनल खोलने के लिए जमा बाकी है।\n\n' +
-    'बेसिक पहुँच\n' +
-    `► न्यूनतम: $${min}\n` +
-    `► सुझाव: $${recommended}\n` +
-    `► जमा हुआ: $${credited}\n\n` +
-    'VIP STATUS\n' +
-    `► VIP कुल जमा $${vip} से\n` +
-    `► एक भुगतान: $${vip}, बिना बोनस\n` +
-    '► बिना प्रोमो कोड — वरना VIP सक्रिय नहीं हो सकता\n' +
-    '► VIP सिग्नल: 10 OTC जोड़े (EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF, EUR/GBP, EUR/JPY, GBP/JPY, AUD/JPY), 85–90%, अधिकतम 3 ओवरलैप\n\n' +
-    'जमा के बाद पहुँच अपने आप खुलती है (1–2 मिनट)। स्थिति देर से आए तो «जमा जाँचें» दबाएँ।',
+    '<b>दामिर क्लब | Trading Bot</b> 💎\n\n' +
+    '<b>चरण 02 · पूंजी सक्रिय करना</b>\n\n' +
+    'ID पुष्टि हो गया। ट्रेडिंग टर्मिनल खोलने के लिए बैलेंस जोड़ें।\n\n' +
+    '<b>बेसिक पहुँच</b>\n' +
+    `▪️ न्यूनतम जमा: <b>$${min}</b>\n` +
+    `▪️ सुझाव: <b>$${recommended}</b>\n` +
+    `▪️ जमा हुआ: <b>$${credited}</b>\n\n` +
+    '<b>VIP STATUS</b> 👑\n' +
+    `▪️ कुल जमा $${vip} से\n` +
+    `▪️ एक भुगतान: <b>$${vip}, बिना बोनस</b>\n` +
+    '▪️ प्रोमो कोड के बिना\n\n' +
+    'जमा पहुँचने के बाद पहुँच 1–2 मिनट में अपने आप खुलती है।\n\n' +
+    '<b>अगर जमा हो गया और पहुँच नहीं खुली:</b>\n\n' +
+    '<b>«मैनेजर से बात करें»</b> दबाएँ और अपना खाता ID भेजें। मैनेजर जमा जाँचकर पहुँच खुद खोलेगा।',
   topUpBtn: 'बैलेंस जोड़ें',
   checkDepositBtn: 'जमा जाँचें',
+  managerBtn: '👤 मैनेजर से बात करें',
   depositWaiting: (credited, min) =>
     'जमा अभी नहीं पहुँची।\n\n' +
     `जमा हुआ: $${credited}\n` +
-    `न्यूनतम: $${min}\n\n` +
+    `न्यूनतम जमा: $${min}\n\n` +
     'भुगतान आमतौर पर 1–2 मिनट में आता है। फिर «जमा जाँचें» फिर से दबाएँ।',
   depositReady: 'जमा पुष्टि हो गई। टर्मिनल खुल गया है।',
   checkIdBtn: 'ID जाँचें',
