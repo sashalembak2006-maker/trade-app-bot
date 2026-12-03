@@ -26,6 +26,7 @@ const onboardingVideoUrl = process.env.ONBOARDING_VIDEO_URL ?? '';
 const onboardingVideoPath = join(__dirname, '..', 'assets', 'onboarding.mp4');
 const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
 const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
+const accessImagePath = join(__dirname, '..', 'assets', 'access.jpg');
 const depositImagePath = join(__dirname, '..', 'assets', 'deposit.jpg');
 const adminIds = (process.env.TELEGRAM_ADMIN_IDS ?? process.env.ADMIN_TELEGRAM_IDS ?? '')
   .split(',')
@@ -113,13 +114,10 @@ function buildWelcomeKeyboard(showWebApp: boolean, lang: Lang): InlineKeyboard {
     .text(text.instructionBtn, 'menu:instruction')
     .text(text.changeLanguage, 'menu:language')
     .row()
-    .url(text.questionBtn, questionUrl)
-    .row()
-    .text(text.giveawayBtn, 'menu:giveaway')
-    .row();
+    .url(text.support, questionUrl);
 
   if (showWebApp && isHttpsUrl(appUrl(lang))) {
-    kb.webApp(text.getSignal, appUrl(lang));
+    kb.row().webApp(text.getSignal, appUrl(lang));
   }
   return kb;
 }
@@ -290,6 +288,10 @@ async function sendWelcomeMessage(ctx: Context, showWebApp: boolean, lang: Lang)
   const reply_markup = buildWelcomeKeyboard(showWebApp, lang);
 
   try {
+    if (existsSync(accessImagePath)) {
+      await ctx.replyWithPhoto(new InputFile(accessImagePath), { caption, reply_markup });
+      return;
+    }
     if (welcomeImageUrl) {
       await ctx.replyWithPhoto(welcomeImageUrl, { caption, reply_markup });
       return;

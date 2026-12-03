@@ -143,8 +143,22 @@ const uk: BotCopy = {
   changeLanguage: '🌐 Змінити мову',
   instructionBtn: '📘 Інструкція',
   welcome:
-    'Клуб Даміра\n' +
-    'Алгоритмічна система аналізу фінансових ринків.\n\n' +
+    'Алгоритмічна система аналізу фінансових ринків 📊\n\n' +
+    'Інтелектуальний торговий бот нового покоління, що автоматично аналізує ринок і формує сигнали на основі статистичних моделей.\n\n' +
+    'Використовує:\n' +
+    '• 140+ індикаторів 📈\n' +
+    '• Структуру ціни та ринкові патерни\n' +
+    '• Алгоритмічний аналіз ліквідності\n\n' +
+    'Ринки:\n' +
+    '• 60+ валютних пар 💱\n' +
+    '• Криптовалюти ₿\n' +
+    '• Forex 🌍\n' +
+    '• Метали та індекси 📊\n\n' +
+    'Система:\n' +
+    '• 24/7 автоматичний аналіз\n' +
+    '• Сигнали входу/виходу\n' +
+    '• Контроль ризику\n' +
+    '• Дисципліна та точність\n\n' +
     'Оберіть дію нижче:',
   alreadyAccess: '✅ У вас уже є доступ!',
   depositPending: '⏳ Заявка вже на розгляді. Дочекайтесь підтвердження адміністратора.',
@@ -241,7 +255,24 @@ const ru: BotCopy = {
   reviews: '⭐ Отзывы ↗️',
   changeLanguage: '🌐 Сменить язык',
   instructionBtn: '📘 Инструкция',
-  welcome: 'Клуб Дамира\nАлгоритмическая система анализа финансовых рынков.\n\nВыберите действие ниже:',
+  welcome:
+    'Алгоритмическая система анализа финансовых рынков 📊\n\n' +
+    'Интеллектуальный торговый бот нового поколения, который автоматически анализирует рынок и формирует сигналы на основе статистических моделей.\n\n' +
+    'Использует:\n' +
+    '• 140+ индикаторов 📈\n' +
+    '• Структуру цены и рыночные паттерны\n' +
+    '• Алгоритмический анализ ликвидности\n\n' +
+    'Рынки:\n' +
+    '• 60+ валютных пар 💱\n' +
+    '• Криптовалюты ₿\n' +
+    '• Forex 🌍\n' +
+    '• Металлы и индексы 📊\n\n' +
+    'Система:\n' +
+    '• Круглосуточный автоматический анализ\n' +
+    '• Сигналы входа и выхода\n' +
+    '• Контроль риска\n' +
+    '• Дисциплина и точность\n\n' +
+    'Выберите действие ниже:',
   alreadyAccess: '✅ У вас уже есть доступ!',
   depositPending: '⏳ Заявка уже на проверке. Дождитесь подтверждения администратора.',
   depositSent: '✅ *Заявку отправили!*\n\nАдминистратор проверит депозит и откроет доступ.',
@@ -337,7 +368,24 @@ const en: BotCopy = {
   reviews: '⭐ Reviews ↗️',
   changeLanguage: '🌐 Change language',
   instructionBtn: '📘 Instructions',
-  welcome: 'Damir Club\nAn algorithmic system for reading the financial markets.\n\nChoose an action below:',
+  welcome:
+    'An algorithmic system for reading the financial markets 📊\n\n' +
+    'A new-generation trading bot that reads the market and builds signals from statistical models.\n\n' +
+    'It uses:\n' +
+    '• 140+ indicators 📈\n' +
+    '• Price structure and market patterns\n' +
+    '• Algorithmic liquidity analysis\n\n' +
+    'Markets:\n' +
+    '• 60+ currency pairs 💱\n' +
+    '• Crypto ₿\n' +
+    '• Forex 🌍\n' +
+    '• Metals and indices 📊\n\n' +
+    'System:\n' +
+    '• Automatic analysis 24/7\n' +
+    '• Entry and exit signals\n' +
+    '• Risk control\n' +
+    '• Discipline and precision\n\n' +
+    'Choose an action below:',
   alreadyAccess: '✅ You already have access!',
   depositPending: '⏳ The request is already being reviewed. Wait for the administrator.',
   depositSent: '✅ *Request sent!*\n\nAn administrator will check the deposit and open access.',
@@ -433,7 +481,24 @@ const hi: BotCopy = {
   reviews: '⭐ समीक्षाएँ ↗️',
   changeLanguage: '🌐 भाषा बदलें',
   instructionBtn: '📘 निर्देश',
-  welcome: 'दामिर क्लब\nवित्तीय बाज़ारों को पढ़ने वाली एल्गोरिदमिक प्रणाली।\n\nनीचे एक क्रिया चुनें:',
+  welcome:
+    'वित्तीय बाज़ारों को पढ़ने वाली एल्गोरिदमिक प्रणाली 📊\n\n' +
+    'नई पीढ़ी का ट्रेडिंग बॉट, जो बाज़ार पढ़ता है और सांख्यिकीय मॉडल से सिग्नल बनाता है।\n\n' +
+    'इसमें है:\n' +
+    '• 140+ इंडिकेटर 📈\n' +
+    '• कीमत की संरचना और बाज़ार के पैटर्न\n' +
+    '• तरलता का एल्गोरिदमिक विश्लेषण\n\n' +
+    'बाज़ार:\n' +
+    '• 60+ मुद्रा जोड़े 💱\n' +
+    '• क्रिप्टो ₿\n' +
+    '• Forex 🌍\n' +
+    '• धातु और सूचकांक 📊\n\n' +
+    'प्रणाली:\n' +
+    '• चौबीसों घंटे स्वचालित विश्लेषण\n' +
+    '• प्रवेश और निकास के सिग्नल\n' +
+    '• जोखिम नियंत्रण\n' +
+    '• अनुशासन और सटीकता\n\n' +
+    'नीचे एक क्रिया चुनें:',
   alreadyAccess: '✅ आपके पास पहले से पहुँच है!',
   depositPending: '⏳ अनुरोध पहले से जाँच में है। प्रशासक की पुष्टि का इंतज़ार करें।',
   depositSent: '✅ *अनुरोध भेज दिया गया!*\n\nप्रशासक जमा की जाँच करके पहुँच खोलेगा।',
