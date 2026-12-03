@@ -67,7 +67,7 @@ const uk: BotCopy = {
   checkBtn: 'Перевірити підписку',
   notSubscribed: 'Підписку ще не видно. Відкрийте канал, дочекайтесь вступу і перевірте знову.',
   subscribed: 'Підписку підтверджено',
-  joinAccepted: 'Заявку прийнято.\n\nНатисніть «Перевірити підписку», щоб відкрити крок 1.',
+  joinAccepted: 'Заявку прийнято.\n\nНатисніть «Перевірити підписку», щоб обрати мову.',
   registration:
     'Крок 1 · Реєстрація\n\n' +
     'Відео вище показує, як створити акаунт на Pocket Option.\n\n' +
@@ -183,7 +183,7 @@ const ru: BotCopy = {
   checkBtn: 'Проверить подписку',
   notSubscribed: 'Подписка ещё не видна. Откройте канал, дождитесь вступления и проверьте снова.',
   subscribed: 'Подписка подтверждена',
-  joinAccepted: 'Заявку приняли.\n\nНажмите «Проверить подписку», чтобы открыть шаг 1.',
+  joinAccepted: 'Заявку приняли.\n\nНажмите «Проверить подписку», чтобы выбрать язык.',
   registration:
     'Шаг 1 · Регистрация\n\n' +
     'Видео выше показывает, как создать аккаунт на Pocket Option.\n\n' +
@@ -299,7 +299,7 @@ const en: BotCopy = {
   checkBtn: 'Check subscription',
   notSubscribed: 'The subscription is not visible yet. Open the channel, wait to be accepted, then check again.',
   subscribed: 'Subscription confirmed',
-  joinAccepted: 'Your request was accepted.\n\nTap “Check subscription” to open step 1.',
+  joinAccepted: 'Your request was accepted.\n\nTap “Check subscription” to choose a language.',
   registration:
     'Step 1 · Registration\n\n' +
     'The video above shows how to create a Pocket Option account.\n\n' +
@@ -415,7 +415,7 @@ const hi: BotCopy = {
   checkBtn: 'सदस्यता जाँचें',
   notSubscribed: 'सदस्यता अभी नहीं दिख रही। चैनल खोलें, स्वीकृति का इंतज़ार करें, फिर जाँचें।',
   subscribed: 'सदस्यता पुष्टि हो गई',
-  joinAccepted: 'आपका अनुरोध स्वीकार हो गया।\n\nचरण 1 खोलने के लिए «सदस्यता जाँचें» दबाएँ।',
+  joinAccepted: 'आपका अनुरोध स्वीकार हो गया।\n\nभाषा चुनने के लिए «सदस्यता जाँचें» दबाएँ।',
   registration:
     'चरण 1 · पंजीकरण\n\n' +
     'ऊपर का वीडियो Pocket Option खाता बनाना दिखाता है।\n\n' +

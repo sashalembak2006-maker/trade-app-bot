@@ -49,6 +49,7 @@ function logBot(level: 'info' | 'warn' | 'error', msg: string, meta?: unknown) {
 const bot = new Bot(token);
 const chosenLanguage = new Map<number, Lang>();
 const waitingForId = new Set<number>();
+const readyForId = new Set<number>();
 
 function langOf(user: SyncedUser | null, userId: number): Lang {
   return chosenLanguage.get(userId) ?? parseLang(user?.language);
@@ -195,6 +196,7 @@ async function grantInvite(telegramId: number) {
 }
 
 async function sendRegistrationStep(ctx: Context, lang: Lang) {
+  if (ctx.from) readyForId.add(ctx.from.id);
   const text = copy(lang);
   const caption = `🔷 ${botDisplayName}\n${text.activation}`;
   const reply_markup = activationKeyboard(lang);
@@ -333,6 +335,11 @@ async function handleStart(ctx: Context) {
       await sendDepositStep(ctx, lang, user.depositAmount);
       return;
     }
+    const channelOk = user ? await isChannelMember(ctx, from.id) : false;
+    if (requiredChannelId && !channelOk) {
+      await sendSubscribeStep(ctx, lang);
+      return;
+    }
     await sendLanguageMenu(ctx);
   } catch (e) {
     logBot('error', 'handleStart failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
@@ -371,13 +378,20 @@ bot.callbackQuery('menu:check_sub', async (ctx) => {
     }
 
     await ctx.answerCallbackQuery({ text: copy(lang).subscribed });
-    const isBotAdmin = isAdmin(String(from.id), adminIds);
     try {
       if (ctx.callbackQuery.message) await ctx.deleteMessage().catch(() => undefined);
     } catch {
       /* ignore */
     }
-    await continueInLanguage(ctx, user, isBotAdmin, lang);
+    if (user && hasTerminal(user)) {
+      await sendWelcomeMessage(ctx, true, lang);
+      return;
+    }
+    if (user && hasRegistration(user)) {
+      await sendDepositStep(ctx, lang, user.depositAmount);
+      return;
+    }
+    await sendLanguageMenu(ctx);
   } catch (e) {
     logBot('error', 'menu:check_sub failed', e instanceof Error ? { message: e.message, stack: e.stack } : e);
     await ctx.answerCallbackQuery().catch(() => undefined);
@@ -430,6 +444,15 @@ bot.on('message:text', async (ctx, next) => {
   const waiting = waitingForId.has(from.id);
   const looksLikeId = /^\d{4,16}$/.test(raw);
   if (!waiting && !looksLikeId) return next();
+  if (!waiting && !readyForId.has(from.id)) {
+    const lang = langOf(null, from.id);
+    if (!(await isChannelMember(ctx, from.id))) {
+      await sendSubscribeStep(ctx, lang);
+      return;
+    }
+    await sendLanguageMenu(ctx);
+    return;
+  }
 
   const user = await syncUser(from.id, from).catch(() => null);
   const lang = langOf(user, from.id);
