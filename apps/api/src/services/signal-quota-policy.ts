@@ -37,6 +37,5 @@ export function presetUsed(telegramId: string, dayKey: string): number {
 }
 
 export function managerUrl(): string {
-  const raw = process.env.SUPPORT_URL?.trim();
-  return raw || 'https://t.me/primetradebot';
+  return 'https://t.me/damir_traiders';
 }
