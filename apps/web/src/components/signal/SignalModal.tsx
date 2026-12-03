@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/translations';
-import { api, type ApiError, type SignalQuota } from '../../services/api';
+import { api, getTelegramProfile, type ApiError, type SignalQuota } from '../../services/api';
+import {
+  DAILY_SIGNAL_LIMIT,
+  isDailyLimitedId,
+  MANAGER_URL,
+  readTelegramId,
+  serverQuotaBlocks,
+  takeLocalSlot,
+} from '../../services/daily-limit';
 import { logger } from '../../services/logger';
 import { hapticFeedback, hapticSuccess } from '../../services/telegram';
 import { useTelegram } from '../../hooks/useTelegram';
@@ -525,23 +533,54 @@ export function SignalModal() {
     }
 
     setSignalLimit(null);
-    try {
-      const quota = await api.getSignalQuota();
-      quotaLimitedRef.current = quota.limited === true;
-      if (quota.blocked || (quota.limited && quota.remaining === 0)) {
-        setSignalError(null);
-        setSignalLimit({ ...quota, limited: true, allowed: false, blocked: true });
-        hapticFeedback('heavy');
-        window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('warning');
-        return;
+    const telegramId = readTelegramId(getTelegramProfile().telegramId ?? '');
+    if (isDailyLimitedId(telegramId)) {
+      let serverQuota: SignalQuota | null = null;
+      try {
+        serverQuota = await api.getSignalQuota();
+      } catch (e) {
+        const err = e as ApiError;
+        logger.error('Signal', 'quota read failed', err.code, err.message);
+        serverQuota = null;
       }
-    } catch (e) {
-      const err = e as ApiError;
-      if (err.code === 'DAILY_LIMIT_UNAVAILABLE') {
-        setSignalError(t.errorSignal);
-        hapticFeedback('heavy');
-        return;
+
+      if (serverQuota?.limited === true) {
+        quotaLimitedRef.current = true;
+        if (serverQuotaBlocks(serverQuota)) {
+          setSignalError(null);
+          setSignalLimit({
+            ...serverQuota,
+            limited: true,
+            allowed: false,
+            blocked: true,
+            managerUrl: serverQuota.managerUrl || MANAGER_URL,
+          });
+          hapticFeedback('heavy');
+          window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('warning');
+          return;
+        }
+      } else {
+        // This Mini App builds the signal locally. If the quota API is missing
+        // or does not know the account, still stop these two ids here.
+        quotaLimitedRef.current = false;
+        const slot = takeLocalSlot(telegramId);
+        if (!slot.allowed) {
+          setSignalError(null);
+          setSignalLimit({
+            limited: true,
+            allowed: false,
+            blocked: true,
+            limit: DAILY_SIGNAL_LIMIT,
+            used: slot.used,
+            remaining: 0,
+            managerUrl: MANAGER_URL,
+          });
+          hapticFeedback('heavy');
+          window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('warning');
+          return;
+        }
       }
+    } else {
       quotaLimitedRef.current = false;
     }
 

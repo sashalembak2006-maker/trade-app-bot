@@ -10,11 +10,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const token = process.env.BOT_TOKEN;
 const botDisplayName = process.env.BOT_DISPLAY_NAME ?? 'PRIME TRADE BOT';
-// The live prime-trade image does not contain the daily limit. The Mini App
-// that enforces it is the GitHub-deployed API service.
+// The button must open the live Mini App (prices, VIP, signals).
+// The daily cap is enforced inside that app, on «Отримати сигнал».
 const webAppUrl =
-  process.env.LIMIT_WEBAPP_URL ??
-  'https://trade-appapi-production.up.railway.app';
+  process.env.WEBAPP_URL ??
+  'https://prime-trade-production.up.railway.app';
 const pocketUrl = process.env.POCKET_REFERRAL_URL ?? 'https://pocketoption.com';
 const depositUrl = process.env.DEPOSIT_URL ?? pocketUrl;
 const supportUrl = process.env.SUPPORT_URL ?? 'https://t.me/primetradebot';
