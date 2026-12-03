@@ -197,63 +197,50 @@ function DailyLimitCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18, scale: 0.96 }}
+      initial={{ opacity: 0, y: 16, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ type: 'spring', damping: 22, stiffness: 280 }}
-      className="relative overflow-hidden rounded-3xl border border-prime-gold/45 bg-gradient-to-b from-[#1c1608] via-black to-black px-5 py-6 text-center shadow-[0_0_48px_rgba(212,175,55,0.2)]"
+      transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+      className="relative overflow-hidden rounded-[28px] border border-[#e6c56a]/50 bg-[#0c0c0c] px-5 pb-5 pt-7 text-center shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(212,175,55,0.28),transparent_62%)]" />
-      <motion.div
-        className="relative mx-auto mb-5 flex h-[92px] w-[92px] items-center justify-center"
-        initial={{ scale: 0.2, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', damping: 11, stiffness: 220, delay: 0.04 }}
-      >
-        <motion.span
-          className="absolute inset-0 rounded-full border border-prime-gold/40"
-          animate={{
-            boxShadow: [
-              '0 0 0 rgba(212,175,55,0)',
-              '0 0 36px rgba(212,175,55,0.55)',
-              '0 0 0 rgba(212,175,55,0)',
-            ],
-          }}
-          transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <span className="relative flex h-[74px] w-[74px] items-center justify-center rounded-full border border-prime-gold/70 bg-gradient-to-br from-prime-gold/30 via-black to-black">
-          <svg viewBox="0 0 24 24" className="h-8 w-8 text-prime-gold-light" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <rect x="5" y="11" width="14" height="9" rx="2" />
-            <path d="M8 11V8a4 4 0 0 1 8 0v3" strokeLinecap="round" />
-          </svg>
-          <span className="absolute -bottom-1 -right-1 flex h-7 min-w-7 items-center justify-center rounded-full border border-prime-gold bg-[#0a0800] px-1 font-display text-[10px] font-bold text-prime-gold-light">
-            10
-          </span>
-        </span>
-      </motion.div>
-
-      <p className="font-display text-[10px] font-semibold uppercase tracking-[0.42em] text-prime-gold/70">
-        PRIME TRADE
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(230,197,106,0.22),transparent_70%)]" />
+      <p className="relative text-[11px] font-semibold uppercase tracking-[0.28em] text-[#e6c56a]">
+        Prime Trade
       </p>
-      <h3 className="font-display mt-2 text-[22px] font-bold tracking-wide text-prime-gold-light text-glow-gold">
+      <p className="relative mt-4 text-[42px] font-semibold leading-none tracking-tight text-white">
+        10<span className="text-[#8a8272]">/10</span>
+      </p>
+      <h3 className="relative mt-3 text-[22px] font-semibold leading-tight tracking-tight text-white">
         {t.dailyLimitTitle}
       </h3>
-      <div className="mx-auto mt-4 inline-flex rounded-full border border-prime-gold/40 bg-prime-gold/10 px-3 py-1">
-        <span className="font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-prime-gold-light">
-          {t.dailyLimitBadge}
-        </span>
-      </div>
-      <p className="font-serif mt-4 text-[15px] leading-relaxed text-slate-100">{t.dailyLimitUpdate}</p>
-      <p className="font-serif mt-3 text-[15px] leading-relaxed text-prime-gold-light">{t.dailyLimitRule}</p>
-      <p className="mt-3 text-[13px] leading-relaxed text-slate-400">{t.dailyLimitManager}</p>
-      <p className="mt-4 text-[11px] uppercase tracking-[0.18em] text-slate-500">{t.dailyLimitTomorrow}</p>
+      <p className="relative mt-4 text-[16px] font-medium leading-snug text-[#f4efe4]">
+        {t.dailyLimitUpdate}
+      </p>
+      <p className="relative mt-1 text-[16px] font-semibold leading-snug text-[#e6c56a]">
+        {t.dailyLimitRule}
+      </p>
+      <p className="relative mt-4 text-[15px] font-medium leading-relaxed text-[#f4efe4]">
+        {t.dailyLimitManager}
+      </p>
+      <p className="relative mt-3 text-[15px] font-medium leading-relaxed text-[#c8c2b6]">
+        {t.dailyLimitTomorrow}
+      </p>
       {managerUrl && (
-        <button
-          type="button"
-          onClick={() => openManager(managerUrl)}
-          className="btn-gold mt-5 w-full rounded-2xl py-3.5 text-sm"
-        >
-          {t.dailyLimitContact}
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={() => openManager(managerUrl)}
+            className="relative mt-4 text-[15px] font-semibold text-[#e6c56a] underline decoration-[#e6c56a]/70 underline-offset-4"
+          >
+            {t.dailyLimitBadge}
+          </button>
+          <button
+            type="button"
+            onClick={() => openManager(managerUrl)}
+            className="btn-gold relative mt-4 w-full rounded-2xl py-3.5 text-[15px] font-semibold tracking-tight"
+          >
+            {t.dailyLimitContact}
+          </button>
+        </>
       )}
     </motion.div>
   );
