@@ -59,6 +59,19 @@ model SignalHistory {
   user        User     @relation(fields: [userId], references: [id])
 }
 
+/// Daily "get signal" counter for accounts on the 10-signal cap.
+/// dayKey is the calendar date in Europe/Prague (YYYY-MM-DD).
+model DailySignalUsage {
+  id         String   @id @default(cuid())
+  telegramId String
+  dayKey     String
+  used       Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([telegramId, dayKey])
+}
+
 model Admin {
   id           Int      @id @default(autoincrement())
   email        String   @unique

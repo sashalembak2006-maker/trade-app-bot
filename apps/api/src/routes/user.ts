@@ -17,6 +17,12 @@ import { notifyAdminsDepositRequest } from '../services/notify.js';
 import { resolveTelegramUser } from '../middleware/auth.js';
 import { serializeUser, hasAppAccess, hasVipAccess, hasLimitedAccess, hasSignalAccess } from '../middleware/access.js';
 import { livePriceFromTickStore, resolveSignalEntryPrice } from '../services/signal-price.js';
+import {
+  consumeSignalSlot,
+  isDailyLimited,
+  readSignalQuota,
+  unlimitedQuota,
+} from '../services/signal-quota.js';
 
 const router = Router();
 const signalEngine = new SignalEngine();
@@ -290,6 +296,59 @@ router.post('/focus', async (req, res) => {
   res.json({ ok: true, symbol, focused: true, ttlMs });
 });
 
+function quotaPayload(quota: Awaited<ReturnType<typeof readSignalQuota>>) {
+  return {
+    limited: quota.limited,
+    allowed: quota.allowed,
+    blocked: quota.blocked,
+    limit: quota.limit,
+    used: quota.used,
+    remaining: quota.remaining,
+    managerUrl: quota.managerUrl,
+  };
+}
+
+router.get('/signals/quota', async (req, res) => {
+  const user = await ensureUser(req, res);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  if (user.isBanned) return res.status(403).json({ error: 'Banned' });
+  const telegramId = user.telegramId.toString();
+  try {
+    res.json(quotaPayload(await readSignalQuota(telegramId)));
+  } catch (err) {
+    log.error('Signal quota read failed', err instanceof Error ? err.message : err);
+    if (isDailyLimited(telegramId)) {
+      return res.status(503).json({ error: 'Quota unavailable', code: 'DAILY_LIMIT_UNAVAILABLE' });
+    }
+    res.json(quotaPayload(unlimitedQuota()));
+  }
+});
+
+router.post('/signals/quota/consume', async (req, res) => {
+  const user = await ensureUser(req, res);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  if (user.isBanned) return res.status(403).json({ error: 'Banned' });
+  if (!hasSignalAccess(user)) return res.status(403).json({ error: 'Access denied', code: 'NO_ACCESS' });
+  const telegramId = user.telegramId.toString();
+  try {
+    const quota = await consumeSignalSlot(telegramId);
+    if (!quota.allowed) {
+      return res.status(429).json({
+        ...quotaPayload(quota),
+        error: 'Daily signal limit reached',
+        code: 'DAILY_LIMIT',
+      });
+    }
+    res.json(quotaPayload(quota));
+  } catch (err) {
+    log.error('Signal quota consume failed', err instanceof Error ? err.message : err);
+    if (isDailyLimited(telegramId)) {
+      return res.status(503).json({ error: 'Quota unavailable', code: 'DAILY_LIMIT_UNAVAILABLE' });
+    }
+    res.json(quotaPayload(unlimitedQuota()));
+  }
+});
+
 router.post('/signals/generate', async (req, res) => {
   const user = await ensureUser(req, res);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
@@ -393,6 +452,25 @@ router.post('/signals/generate', async (req, res) => {
       error: 'No live price for asset — open this pair on Pocket Option trading chart',
       code: 'NO_PRICE',
     });
+  }
+
+  const telegramId = user.telegramId.toString();
+  try {
+    const quota = await consumeSignalSlot(telegramId);
+    if (!quota.allowed) {
+      clearFocus(symbol);
+      return res.status(429).json({
+        ...quotaPayload(quota),
+        error: 'Daily signal limit reached',
+        code: 'DAILY_LIMIT',
+      });
+    }
+  } catch (err) {
+    log.error('Signal quota consume failed', err instanceof Error ? err.message : err);
+    if (isDailyLimited(telegramId)) {
+      clearFocus(symbol);
+      return res.status(503).json({ error: 'Quota unavailable', code: 'DAILY_LIMIT_UNAVAILABLE' });
+    }
   }
 
   const result = signalEngine.generate({
