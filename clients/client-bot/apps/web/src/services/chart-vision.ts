@@ -1,3 +1,5 @@
+import { readSidePrice } from './side-price';
+
 export type ChartDirection = 'BUY' | 'SELL';
 export type FactorImpact = 'positive' | 'negative' | 'neutral';
 export type FactorGroup = 'structure' | 'candle' | 'indicator' | 'summary';
@@ -29,6 +31,8 @@ export interface ChartVisionReport {
   bars: { open: number; high: number; low: number; close: number }[];
   /** Price label read from the screenshot, when the digits are clear. */
   quote: number | null;
+  /** Decimal places of the price printed beside the chart. */
+  quoteDigits?: number;
   /** Right-axis prices and their vertical place on the screenshot. Empty when the scale was not read. */
   axis: { price: number; y: number }[];
   /** Values calculated only from the reconstructed screenshot candles. */
@@ -1339,7 +1343,7 @@ export async function analyzeImageElement(
   ctx.drawImage(image, 0, 0, w, h);
   const pixels = ctx.getImageData(0, 0, w, h);
   const report = analyzeRgba(w, h, pixels.data, focus);
-  const quoteWidth = Math.min(width, 980);
+  const quoteWidth = Math.min(width, 1400);
   const quoteScale = quoteWidth / Math.max(1, width);
   const qw = Math.max(1, Math.round(width * quoteScale));
   const qh = Math.max(1, Math.round(height * quoteScale));
@@ -1351,9 +1355,16 @@ export async function analyzeImageElement(
     quoteCtx.imageSmoothingEnabled = false;
     quoteCtx.drawImage(image, 0, 0, qw, qh);
     const quotePixels = quoteCtx.getImageData(0, 0, qw, qh);
-    const finer = readPriceMarks(qw, qh, quotePixels.data);
-    report.quote = readPillQuote(qw, qh, quotePixels.data) ?? readLivePrice(qw, qh, quotePixels.data) ?? finer.quote ?? report.quote;
-    if (finer.axis.length >= 2) report.axis = finer.axis;
+    const side = readSidePrice(qw, qh, quotePixels.data);
+    if (side.quote != null) {
+      report.quote = side.quote;
+      report.quoteDigits = side.digits;
+      if (side.axis.length >= 2) report.axis = side.axis;
+    } else {
+      const finer = readPriceMarks(qw, qh, quotePixels.data);
+      report.quote = readPillQuote(qw, qh, quotePixels.data) ?? readLivePrice(qw, qh, quotePixels.data) ?? finer.quote ?? report.quote;
+      if (finer.axis.length >= 2) report.axis = finer.axis;
+    }
   }
   return report;
 }

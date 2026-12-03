@@ -88,10 +88,9 @@ function plausiblePrice(symbol: string, price: number): boolean {
   return price > 0.2 && price < 5;
 }
 
-function formatShown(price: number, exact: boolean): string {
-  if (!exact) return formatEntry(price);
-  const digits = price >= 1000 ? 2 : price >= 20 ? 3 : 5;
-  return price.toFixed(digits);
+function formatShown(price: number, digits: number | null): string {
+  if (digits != null && digits >= 0 && digits <= 8) return price.toFixed(digits);
+  return formatEntry(price);
 }
 
 function formatEntry(price: number): string {
@@ -249,6 +248,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const [now, setNow] = useState(() => Date.now());
   const [entry, setEntry] = useState<number | null>(null);
   const [priceFromPhoto, setPriceFromPhoto] = useState(false);
+  const [quoteDigits, setQuoteDigits] = useState<number | null>(null);
   const [pulse, setPulse] = useState(0);
   const [analysisId, setAnalysisId] = useState('');
 
@@ -285,9 +285,10 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   }, [screen, phase, endsAt, timeframe]);
 
   const openDeal = (next: ChartVisionReport, at: string, nextCover: number) => {
-    const photoPrice = next.quote != null && plausiblePrice(asset, next.quote) ? next.quote : null;
+    const photoPrice = next.quote != null && Number.isFinite(next.quote) && next.quote > 0 && next.quote < 1_000_000 ? next.quote : null;
     const price = photoPrice ?? marketQuote(asset, assets);
     setPriceFromPhoto(photoPrice != null);
+    setQuoteDigits(photoPrice != null ? next.quoteDigits ?? null : null);
     if (nextCover === 0) setAnalysisId(`ai_${at}`);
     setReport(next);
     setAnalyzedAt(at);
@@ -602,7 +603,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
               <div className="border border-white/15 bg-[#070d0b] px-4 py-6">
                 <p className="font-sharp text-2xl tracking-wide text-[#F5F7F6]">{ai.candlesFailed}</p>
                 <p className="mt-2 text-sm leading-relaxed text-[#84958F]">{phrase(language, report.summary)}</p>
-                <p className="mt-3 text-sm text-[#F5F7F6]">{ai.marketPrice}: {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : '—'}</p>
+                <p className="mt-3 text-sm text-[#F5F7F6]">{ai.marketPrice}: {shownPrice != null ? formatShown(shownPrice, priceFromPhoto ? quoteDigits : null) : '—'}</p>
                 <button type="button" onClick={() => setScreen('invite')} className="mt-4 w-full border border-white/15 py-3 text-sm text-[#F5F7F6]">{ai.newAnalysisBtn}</button>
               </div>
             ) : phase === 'won' || phase === 'loss' ? (
@@ -619,7 +620,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   {phase === 'won' ? copy.dealHit : copy.dealMiss}
                 </p>
                 <p className="mt-2 text-[11px] tracking-[0.2em] text-[#84958F]">{ai.resultAdded}</p>
-                <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? copy.down : copy.up} · {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : ''}</p>
+                <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? copy.down : copy.up} · {shownPrice != null ? formatShown(shownPrice, priceFromPhoto ? quoteDigits : null) : ''}</p>
                 {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">{copy.coversCount(cover)}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">{ai.newAnalysis}</button>
@@ -640,7 +641,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                           animate={{ opacity: 1, y: 0 }}
                           className="font-sharp mt-1 text-[2rem] leading-none tracking-wide text-[#F5F7F6]"
                         >
-                          {shownPrice != null ? formatShown(shownPrice, priceFromPhoto) : '—'}
+                          {shownPrice != null ? formatShown(shownPrice, priceFromPhoto ? quoteDigits : null) : '—'}
                         </motion.p>
                       </div>
                       <div className="pt-4 text-right">
