@@ -1,11 +1,8 @@
-# DEPRECATED — bot runs inside prime-trade container (scripts/start-railway.sh).
-# Production URL: https://prime-trade-production.up.railway.app
-#
-# Auto-deploy disabled: only prime-trade should deploy on git push.
+# GitHub auto-deploy for @trade-app/bot. Watch the whole repo so limit
+# changes are not skipped as "No changes to watched files".
 
 [build]
 builder = "NIXPACKS"
-watchPatterns = [".railway-no-deploy"]
 buildCommand = "npm ci && npm run build -w @trade-app/shared && npm run build -w @trade-app/bot"
 
 [deploy]
