@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   isDailyLimitedId,
+  pragueDayKey,
   presetUsed,
   reserveSlot,
   serverQuotaBlocks,
@@ -37,6 +38,11 @@ describe('daily signal cap', () => {
 
   it('does not let a cleared counter undo the preset', () => {
     assert.equal(reserveSlot('5961113758', '2026-12-03', 0).allowed, false);
+  });
+
+  it('formats the Prague day as YYYY-MM-DD', () => {
+    assert.equal(pragueDayKey(new Date('2026-12-03T15:31:00Z')), '2026-12-03');
+    assert.equal(pragueDayKey(new Date('2026-12-03T23:30:00Z')), '2026-12-04');
   });
 
   it('trusts a blocking server quota and ignores an unlimited one', () => {

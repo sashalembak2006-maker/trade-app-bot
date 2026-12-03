@@ -18,12 +18,15 @@ export function isDailyLimitedId(telegramId: string): boolean {
 }
 
 export function pragueDayKey(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
+  const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: QUOTA_TIMEZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(now);
+  }).formatToParts(now);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return `${pick('year')}-${pick('month')}-${pick('day')}`;
 }
 
 export function presetUsed(telegramId: string, dayKey: string): number {

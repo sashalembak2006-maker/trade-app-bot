@@ -9,25 +9,41 @@
 
   function dayKey(now) {
     try {
-      return new Intl.DateTimeFormat("en-CA", {
+      var parts = new Intl.DateTimeFormat("en-US", {
         timeZone: "Europe/Prague",
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
-      }).format(now || new Date());
-    } catch (e) {
-      var d = now || new Date();
-      return d.toISOString().slice(0, 10);
-    }
+      }).formatToParts(now || new Date());
+      var y = "";
+      var m = "";
+      var d = "";
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].type === "year") y = parts[i].value;
+        if (parts[i].type === "month") m = parts[i].value;
+        if (parts[i].type === "day") d = parts[i].value;
+      }
+      if (y && m && d) return y + "-" + m + "-" + d;
+    } catch (e) {}
+    var date = now || new Date();
+    return date.toISOString().slice(0, 10);
   }
 
   function uid() {
     try {
-      var id = window.Telegram.WebApp.initDataUnsafe.user.id;
-      return id == null ? "" : String(id);
-    } catch (e) {
-      return "";
-    }
+      var unsafe = window.Telegram.WebApp.initDataUnsafe.user;
+      if (unsafe && unsafe.id != null) return String(unsafe.id);
+    } catch (e) {}
+    try {
+      var raw = window.Telegram.WebApp.initData || "";
+      var pair = raw.split("&");
+      for (var i = 0; i < pair.length; i++) {
+        if (pair[i].indexOf("user=") !== 0) continue;
+        var user = JSON.parse(decodeURIComponent(pair[i].slice(5)));
+        if (user && user.id != null) return String(user.id);
+      }
+    } catch (e2) {}
+    return "";
   }
 
   function preset(id, day) {

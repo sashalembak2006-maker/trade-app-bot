@@ -28,14 +28,25 @@ def load_source(path: str | None) -> str:
         return response.read().decode("utf-8")
 
 
-def patch(source: str) -> str:
-    if MARKER in source and REPLACEMENT in source:
+def strip_guard(source: str) -> str:
+    marker = "/* Daily cap injected into the live Prime Trade Mini App."
+    if not source.startswith(marker):
         return source
-    if source.count(NEEDLE) != 1:
-        raise SystemExit(f"expected exactly one signal handler, found {source.count(NEEDLE)}")
-    if not source.startswith("(function") and MARKER not in source[:200]:
-        source = GUARD + "\n" + source
-    return source.replace(NEEDLE, REPLACEMENT, 1)
+    end = source.find("})();")
+    if end == -1:
+        raise SystemExit("existing limit guard has no end marker")
+    return source[end + len("})();") :].lstrip("\n")
+
+
+def patch(source: str) -> str:
+    source = strip_guard(source)
+    if NEEDLE in source:
+        if source.count(NEEDLE) != 1:
+            raise SystemExit(f"expected exactly one signal handler, found {source.count(NEEDLE)}")
+        source = source.replace(NEEDLE, REPLACEMENT, 1)
+    elif REPLACEMENT not in source:
+        raise SystemExit("signal handler not found")
+    return GUARD + "\n" + source
 
 
 def main() -> None:
