@@ -1,4 +1,4 @@
 {
-  "apiUrl": "https://prime-trade-production.up.railway.app",
-  "wsUrl": "wss://prime-trade-production.up.railway.app/ws"
+  "apiUrl": "https://trade-appapi-production.up.railway.app",
+  "wsUrl": "wss://trade-appapi-production.up.railway.app/ws"
 }
