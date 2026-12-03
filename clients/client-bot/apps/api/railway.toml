@@ -1,0 +1,20 @@
+# DEPRECATED — use client-trade service (root railway.toml + Dockerfile.railway).
+# Production URL: http://127.0.0.1:3101
+#
+# Railway Settings for @trade-app/api (if kept):
+#   Root Directory = / (repo root, NOT apps/api)
+#   Config-as-code path = apps/api/railway.toml
+#
+# Auto-deploy disabled: only client-trade should deploy on git push.
+
+[build]
+builder = "NIXPACKS"
+watchPatterns = [".railway-no-deploy"]
+buildCommand = "npm ci && npm run build -w @trade-app/shared && npm run build -w @trade-app/api && npm run db:generate -w @trade-app/api"
+
+[deploy]
+startCommand = "npm run start:prod -w @trade-app/api"
+healthcheckPath = "/health"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10

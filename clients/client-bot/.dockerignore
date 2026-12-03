@@ -1,0 +1,11 @@
+node_modules
+.git
+.npm-cache
+apps/**/node_modules
+client-trade-bot
+*.md
+.env
+.env.*
+!.env.production.example
+terminals
+.cursor
