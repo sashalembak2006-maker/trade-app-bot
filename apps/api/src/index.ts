@@ -64,6 +64,11 @@ const indexHtml = path.join(webDist, 'index.html');
 if (process.env.NODE_ENV === 'production' || process.env.SERVE_WEB === 'true') {
   if (fs.existsSync(indexHtml)) {
     app.use(express.static(webDist, { index: false }));
+    const goHtml = path.join(webDist, 'go.html');
+    app.get(['/go', '/go/'], (_req, res, next) => {
+      if (!fs.existsSync(goHtml)) return next();
+      res.sendFile(path.resolve(goHtml));
+    });
     app.get(/^(?!\/api).*/, (_req, res) => {
       res.sendFile(path.resolve(indexHtml), (err) => {
         if (err) {

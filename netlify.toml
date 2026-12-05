@@ -1,0 +1,5 @@
+# This file is only for a Netlify site of the TikTok guide.
+# The Mini App stays on Vercel and is not part of this publish directory.
+[build]
+  publish = "deploy/netlify-guide"
+  command = ""

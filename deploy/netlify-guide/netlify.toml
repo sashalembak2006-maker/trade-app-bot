@@ -1,0 +1,14 @@
+# Drag this folder onto https://app.netlify.com/drop
+# The site root is the guide. TikTok keeps the image; other browsers open the invite.
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "ALLOWALL"
+
+[[headers]]
+  for = "/telegram-guide.png"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
