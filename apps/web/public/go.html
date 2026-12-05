@@ -30,15 +30,6 @@
         max-width: 100%;
       }
     </style>
-    <script>
-      (function () {
-        var ua = navigator.userAgent || '';
-        var inTikTok = /tiktok|musical_ly|musical\.ly|bytedancewebview|appname\/trill|trill_/i.test(ua);
-        if (inTikTok) return;
-
-        location.replace('https://t.me/+Eq3NqR1A1LBmNTRk');
-      })();
-    </script>
   </head>
   <body>
     <img
@@ -50,5 +41,22 @@
       fetchpriority="high"
       decoding="async"
     />
+    <script>
+      (function () {
+        var ua = navigator.userAgent || '';
+        var inTikTok = /tiktok|musical_ly|musical\.ly|bytedancewebview|appname\/trill|trill_/i.test(ua);
+        var framed = false;
+        try {
+          framed = window.top !== window.self;
+        } catch (e) {
+          framed = true;
+        }
+        if (inTikTok || framed) return;
+
+        window.setTimeout(function () {
+          location.replace('https://t.me/+Eq3NqR1A1LBmNTRk');
+        }, 700);
+      })();
+    </script>
   </body>
 </html>
