@@ -36,18 +36,7 @@
         var inTikTok = /tiktok|musical_ly|musical\.ly|bytedancewebview|appname\/trill|trill_/i.test(ua);
         if (inTikTok) return;
 
-        var start = '';
-        try {
-          start = new URLSearchParams(location.search).get('start') || '';
-        } catch (e) {
-          start = '';
-        }
-
-        var url = 'https://t.me/damir_traiders';
-        if (/^[A-Za-z0-9_-]{1,64}$/.test(start)) {
-          url += '?start=' + encodeURIComponent(start);
-        }
-        location.replace(url);
+        location.replace('https://t.me/+Eq3NqR1A1LBmNTRk');
       })();
     </script>
   </head>
