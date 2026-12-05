@@ -4,7 +4,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Bot, InlineKeyboard, InputFile, type Context } from 'grammy';
 import { syncUser, claimDeposit, inviteUser, setUserLanguage, verifyPlatformId, joinGiveaway, checkDeposit, type SyncedUser } from './api.js';
-import { isAdmin, isAdminComposing, registerAdminHandlers } from './admin.js';
+import { isAdminComposing, isOwner, OWNER_TELEGRAM_ID, registerAdminHandlers } from './admin.js';
 import { LANGUAGE_BUTTONS, WELCOME_PICK, copy, parseLang, type Lang } from './copy.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -29,10 +29,7 @@ const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
 const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
 const accessImagePath = join(__dirname, '..', 'assets', 'access.jpg');
 const depositImagePath = join(__dirname, '..', 'assets', 'deposit.jpg');
-const adminIds = (process.env.TELEGRAM_ADMIN_IDS ?? process.env.ADMIN_TELEGRAM_IDS ?? '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+const adminIds = [OWNER_TELEGRAM_ID];
 
 if (!token) {
   console.error('BOT_TOKEN is required');
@@ -436,6 +433,8 @@ bot.callbackQuery('menu:giveaway', async (ctx) => {
   }
 });
 
+registerAdminHandlers(bot, (msg, meta) => logBot('info', msg, meta));
+
 bot.on('message:text', async (ctx, next) => {
   const from = ctx.from;
   if (!from) return next();
@@ -533,7 +532,7 @@ bot.callbackQuery(/^lang:(uk|ru|en|hi)$/, async (ctx) => {
   await ctx.answerCallbackQuery({ text: copy(lang).languageSaved });
   try {
     const user = await syncUser(from.id, from);
-    await continueInLanguage(ctx, user, isAdmin(String(from.id), adminIds), lang);
+    await continueInLanguage(ctx, user, isOwner(from), lang);
   } catch (e) {
     logBot('error', 'language choice failed', e instanceof Error ? e.message : e);
     await ctx.reply(copy(lang).unavailable).catch(() => undefined);
@@ -592,8 +591,6 @@ bot.hears('💰 Я поповнив депозит', async (ctx) => {
     await ctx.reply(`⚠️ ${msg}`).catch(() => undefined);
   }
 });
-
-registerAdminHandlers(bot, adminIds, (msg, meta) => logBot('info', msg, meta));
 
 bot.catch((err) => {
   const { ctx, error } = err;

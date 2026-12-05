@@ -33,8 +33,14 @@ const pendingBroadcast = new Set<string>();
 const pendingSearch = new Set<string>();
 const pendingGrant = new Map<string, 'basic' | 'vip' | 'revoke' | 'ban' | 'invite' | 'registered'>();
 
-export function isAdmin(telegramId: string, adminIds: string[]): boolean {
-  return adminIds.includes(telegramId);
+/** @damir_traiders. Nobody else may open /admin or change access. */
+export const OWNER_TELEGRAM_ID = '7798035089';
+const OWNER_USERNAME = 'damir_traiders';
+
+export function isOwner(from: { id?: number; username?: string } | undefined): boolean {
+  if (!from?.id) return false;
+  if (String(from.id) === OWNER_TELEGRAM_ID) return true;
+  return (from.username ?? '').replace(/^@/, '').toLowerCase() === OWNER_USERNAME;
 }
 
 /** True while the admin is expected to type an ID, a search, or a broadcast. */
@@ -98,11 +104,11 @@ export async function showAdminMenu(ctx: Context) {
   );
 }
 
-export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: string, meta?: unknown) => void) {
+export function registerAdminHandlers(bot: Bot, log: (msg: string, meta?: unknown) => void) {
   bot.command('admin', async (ctx) => {
     const id = String(ctx.from?.id ?? '');
-    if (!isAdmin(id, adminIds)) {
-      await ctx.reply('⛔ Доступ лише для адміністраторів.');
+    if (!isOwner(ctx.from)) {
+      await ctx.reply('⛔ /admin доступний лише для @damir_traiders.');
       return;
     }
     clearComposer(id);
@@ -110,7 +116,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
   });
 
   bot.command('grant', async (ctx) => {
-    if (!isAdmin(String(ctx.from?.id ?? ''), adminIds)) return;
+    if (!isOwner(ctx.from)) return;
     const tgId = ctx.match?.trim();
     if (!tgId || !/^\d+$/.test(tgId)) {
       await ctx.reply('Використання: /grant <telegramId>');
@@ -125,7 +131,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
   });
 
   bot.command('grantvip', async (ctx) => {
-    if (!isAdmin(String(ctx.from?.id ?? ''), adminIds)) return;
+    if (!isOwner(ctx.from)) return;
     const tgId = ctx.match?.trim();
     if (!tgId || !/^\d+$/.test(tgId)) {
       await ctx.reply('Використання: /grantvip <telegramId>');
@@ -140,7 +146,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
   });
 
   bot.command('revoke', async (ctx) => {
-    if (!isAdmin(String(ctx.from?.id ?? ''), adminIds)) return;
+    if (!isOwner(ctx.from)) return;
     const tgId = ctx.match?.trim();
     if (!tgId || !/^\d+$/.test(tgId)) {
       await ctx.reply('Використання: /revoke <telegramId>');
@@ -155,7 +161,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
   });
 
   bot.command('ban', async (ctx) => {
-    if (!isAdmin(String(ctx.from?.id ?? ''), adminIds)) return;
+    if (!isOwner(ctx.from)) return;
     const tgId = ctx.match?.trim();
     if (!tgId || !/^\d+$/.test(tgId)) {
       await ctx.reply('Використання: /ban <telegramId>');
@@ -170,7 +176,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
   });
 
   bot.command('unban', async (ctx) => {
-    if (!isAdmin(String(ctx.from?.id ?? ''), adminIds)) return;
+    if (!isOwner(ctx.from)) return;
     const tgId = ctx.match?.trim();
     if (!tgId || !/^\d+$/.test(tgId)) {
       await ctx.reply('Використання: /unban <telegramId>');
@@ -186,7 +192,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
 
   bot.on('message:text', async (ctx, next) => {
     const id = String(ctx.from?.id ?? '');
-    if (!isAdmin(id, adminIds)) return next();
+    if (!isOwner(ctx.from)) return next();
 
     if (pendingGrant.has(id) && !ctx.message.text.startsWith('/')) {
       const action = pendingGrant.get(id)!;
@@ -302,8 +308,8 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
 
     const depositMatch = /^(approve_basic|approve_vip|reject):(.+)$/.exec(data);
     if (depositMatch) {
-      if (!isAdmin(fromId, adminIds)) {
-        await ctx.answerCallbackQuery({ text: '⛔ Лише для адміністраторів', show_alert: true });
+      if (!isOwner(ctx.from)) {
+        await ctx.answerCallbackQuery({ text: '⛔ Лише для @damir_traiders', show_alert: true });
         return;
       }
       const [, action, requestId] = depositMatch;
@@ -327,8 +333,8 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
     }
 
     if (!data.startsWith('adm:')) return next();
-    if (!isAdmin(fromId, adminIds)) {
-      await ctx.answerCallbackQuery({ text: '⛔ Лише для адміністраторів', show_alert: true });
+    if (!isOwner(ctx.from)) {
+      await ctx.answerCallbackQuery({ text: '⛔ Лише для @damir_traiders', show_alert: true });
       return;
     }
 
