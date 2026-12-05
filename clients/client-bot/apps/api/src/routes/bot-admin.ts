@@ -120,7 +120,17 @@ router.get('/analytics', async (_req, res) => {
 });
 
 async function findUserByTelegramId(telegramId: string) {
+  if (!/^\d+$/.test(telegramId)) return null;
   return prisma.user.findUnique({ where: { telegramId: BigInt(telegramId) } });
+}
+
+async function findOrCreateUser(telegramId: string) {
+  const existing = await findUserByTelegramId(telegramId);
+  if (existing) return existing;
+  if (!/^\d+$/.test(telegramId)) return null;
+  return prisma.user.create({
+    data: { telegramId: BigInt(telegramId), firstName: 'User', status: 'guest' },
+  });
 }
 
 router.post('/users/:telegramId/language', async (req, res) => {
@@ -135,7 +145,7 @@ router.post('/users/:telegramId/language', async (req, res) => {
 });
 
 router.post('/users/:telegramId/invite', async (req, res) => {
-  const user = await findUserByTelegramId(req.params.telegramId);
+  const user = await findOrCreateUser(req.params.telegramId);
   if (!user) return res.status(404).json({ error: 'User not found' });
   const by = `bot:${req.body?.adminTelegramId ?? 'unknown'}`;
   const keepStatus = ['registered', 'pending_deposit', 'deposited', 'vip'].includes(user.status);
@@ -148,7 +158,7 @@ router.post('/users/:telegramId/invite', async (req, res) => {
 });
 
 router.post('/users/:telegramId/grant', async (req, res) => {
-  const user = await findUserByTelegramId(req.params.telegramId);
+  const user = await findOrCreateUser(req.params.telegramId);
   if (!user) return res.status(404).json({ error: 'User not found' });
   const level = req.body?.level as 'invite' | 'registered' | 'basic' | 'vip' | 'revoke';
   const by = `bot:${req.body?.adminTelegramId ?? 'unknown'}`;
@@ -204,7 +214,7 @@ router.post('/users/:telegramId/grant', async (req, res) => {
 });
 
 router.post('/users/:telegramId/ban', async (req, res) => {
-  const user = await findUserByTelegramId(req.params.telegramId);
+  const user = await findOrCreateUser(req.params.telegramId);
   if (!user) return res.status(404).json({ error: 'User not found' });
   const updated = await prisma.user.update({
     where: { id: user.id },

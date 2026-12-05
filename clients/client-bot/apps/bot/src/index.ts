@@ -4,7 +4,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Bot, InlineKeyboard, InputFile, type Context } from 'grammy';
 import { syncUser, claimDeposit, inviteUser, setUserLanguage, verifyPlatformId, joinGiveaway, checkDeposit, type SyncedUser } from './api.js';
-import { isAdmin, registerAdminHandlers } from './admin.js';
+import { isAdmin, isAdminComposing, registerAdminHandlers } from './admin.js';
 import { LANGUAGE_BUTTONS, WELCOME_PICK, copy, parseLang, type Lang } from './copy.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -439,6 +439,7 @@ bot.callbackQuery('menu:giveaway', async (ctx) => {
 bot.on('message:text', async (ctx, next) => {
   const from = ctx.from;
   if (!from) return next();
+  if (isAdminComposing(String(from.id))) return next();
   const raw = ctx.message.text.trim();
   if (raw.startsWith('/')) return next();
   const waiting = waitingForId.has(from.id);

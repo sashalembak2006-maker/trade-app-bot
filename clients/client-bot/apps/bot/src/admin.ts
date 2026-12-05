@@ -37,6 +37,33 @@ export function isAdmin(telegramId: string, adminIds: string[]): boolean {
   return adminIds.includes(telegramId);
 }
 
+/** True while the admin is expected to type an ID, a search, or a broadcast. */
+export function isAdminComposing(telegramId: string): boolean {
+  return pendingGrant.has(telegramId) || pendingSearch.has(telegramId) || pendingBroadcast.has(telegramId);
+}
+
+function md(value: string | number | null | undefined): string {
+  return String(value ?? '—').replace(/([_*`\[])/g, '\\$1');
+}
+
+function clearComposer(telegramId: string) {
+  pendingGrant.delete(telegramId);
+  pendingSearch.delete(telegramId);
+  pendingBroadcast.delete(telegramId);
+}
+
+async function showText(
+  ctx: Context,
+  text: string,
+  extra?: { parse_mode?: 'Markdown' | 'HTML'; reply_markup?: InlineKeyboard },
+) {
+  try {
+    await ctx.editMessageText(text, extra);
+  } catch {
+    await ctx.reply(text, extra);
+  }
+}
+
 function adminMenuKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text('📩 Розсилка', 'adm:broadcast')
@@ -78,6 +105,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
       await ctx.reply('⛔ Доступ лише для адміністраторів.');
       return;
     }
+    clearComposer(id);
     await showAdminMenu(ctx);
   });
 
@@ -162,19 +190,19 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
 
     if (pendingGrant.has(id) && !ctx.message.text.startsWith('/')) {
       const action = pendingGrant.get(id)!;
-      pendingGrant.delete(id);
       const query = ctx.message.text.trim();
-      if (!/^\d+$/.test(query)) {
-        await ctx.reply('Введіть числовий Telegram ID.');
+      if (!/^\d{4,16}$/.test(query)) {
+        await ctx.reply('Надішліть числовий Telegram ID одним повідомленням.');
         return;
       }
+      pendingGrant.delete(id);
       try {
         if (action === 'ban') {
           await apiCall(`/users/${query}/ban`, 'POST', {}, id);
-          await ctx.reply(`⛔ Забанено: ${query}`);
+          await ctx.reply(`⛔ Забанено: ${query}`, { reply_markup: adminMenuKeyboard() });
         } else if (action === 'invite') {
           await inviteUser(query, id);
-          await ctx.reply(`➕ Реферала додано (whitelist): ${query}`);
+          await ctx.reply(`➕ Реферала додано: ${query}`, { reply_markup: adminMenuKeyboard() });
         } else {
           const level =
             action === 'vip'
@@ -187,16 +215,25 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
           await apiCall(`/users/${query}/grant`, 'POST', { level }, id);
           const label =
             level === 'vip'
-              ? '⭐ VIP'
+              ? '⭐ VIP видано'
               : level === 'revoke'
                 ? '🚫 Доступ забрано'
                 : level === 'registered'
-                  ? '📝 Реєстрація дозволена'
-                  : '✅ Basic доступ';
-          await ctx.reply(`${label}: ${query}`);
+                  ? '📝 Реєстрацію дозволено'
+                  : '✅ Доступ видано';
+          let notice = '';
+          if (level === 'basic' || level === 'vip') {
+            try {
+              await ctx.api.sendMessage(query, '✅ Доступ до терміналу відкрито.\n\nНатисніть /start');
+              notice = '\nЛюдині надіслано повідомлення. Після /start відкриється термінал.';
+            } catch {
+              notice = '\nЛюдина ще не відкривала бота. Доступ уже збережено: після /start відкриється термінал.';
+            }
+          }
+          await ctx.reply(`${label}: ${query}${notice}`, { reply_markup: adminMenuKeyboard() });
         }
       } catch (e) {
-        await ctx.reply(`⚠️ ${e instanceof Error ? e.message : 'Помилка'}`);
+        await ctx.reply(`⚠️ ${e instanceof Error ? e.message : 'Помилка'}`, { reply_markup: adminMenuKeyboard() });
       }
       return;
     }
@@ -212,9 +249,9 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
         }
         const lines = users.map(
           (u, i) =>
-            `${i + 1}. ${u.firstName ?? '—'} @${u.username ?? '—'}\n` +
-            `   ID: \`${u.telegramId}\` | ${u.status}${u.isInvited ? ' | invited' : ''}\n` +
-            `   PO: ${u.platformAccountId ?? '—'}`,
+            `${i + 1}. ${md(u.firstName)} @${md(u.username)}\n` +
+            `   ID: \`${md(u.telegramId)}\` | ${md(u.status)}${u.isInvited ? ' | invited' : ''}\n` +
+            `   PO: ${md(u.platformAccountId)}`,
         );
         await ctx.reply(`🔍 *Результати:*\n\n${lines.join('\n\n')}`, {
           parse_mode: 'Markdown',
@@ -299,7 +336,9 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
 
     try {
       if (data === 'adm:menu') {
-        await ctx.editMessageText(
+        clearComposer(fromId);
+        await showText(
+          ctx,
           '👑 *TRADE APP BOT — Адмін*\n\nОберіть дію або використайте команди /grant /ban',
           { parse_mode: 'Markdown', reply_markup: adminMenuKeyboard() },
         );
@@ -310,11 +349,12 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
         const users = await apiCall<UserRow[]>('/users?invited=true&limit=20', 'GET');
         const lines = users.map(
           (u, i) =>
-            `${i + 1}. ${u.firstName ?? '—'} @${u.username ?? '—'}\n` +
-            `   ID: \`${u.telegramId}\` | ${u.status}\n` +
-            `   PO: ${u.platformAccountId ?? '—'}`,
+            `${i + 1}. ${md(u.firstName)} @${md(u.username)}\n` +
+            `   ID: \`${md(u.telegramId)}\` | ${md(u.status)}\n` +
+            `   PO: ${md(u.platformAccountId)}`,
         );
-        await ctx.editMessageText(
+        await showText(
+          ctx,
           `👥 *Реферали (запрошені, без депозиту)* — ${users.length}\n\n${lines.join('\n\n') || 'Порожньо'}`,
           { parse_mode: 'Markdown', reply_markup: adminMenuKeyboard() },
         );
@@ -337,11 +377,12 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
         const users = await apiCall<UserRow[]>('/users?limit=15', 'GET');
         const lines = users.map(
           (u, i) =>
-            `${i + 1}. ${u.firstName ?? '—'} @${u.username ?? '—'}\n` +
-            `   ID: \`${u.telegramId}\` | ${u.status}${u.isInvited ? ' | invited' : ''}\n` +
-            `   PO: ${u.platformAccountId ?? '—'} | signals: ${u.signalCount ?? 0}`,
+            `${i + 1}. ${md(u.firstName)} @${md(u.username)}\n` +
+            `   ID: \`${md(u.telegramId)}\` | ${md(u.status)}${u.isInvited ? ' | invited' : ''}\n` +
+            `   PO: ${md(u.platformAccountId)} | signals: ${u.signalCount ?? 0}`,
         );
-        await ctx.editMessageText(
+        await showText(
+          ctx,
           `👥 *Останні 15 користувачів*\n\n${lines.join('\n\n') || 'Порожньо'}`,
           { parse_mode: 'Markdown', reply_markup: adminMenuKeyboard() },
         );
@@ -351,7 +392,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
       if (data === 'adm:deposits') {
         const deps = await apiCall<DepositRow[]>('/deposit-requests?status=pending', 'GET');
         if (deps.length === 0) {
-          await ctx.editMessageText('💰 Немає очікуючих депозитів.', { reply_markup: adminMenuKeyboard() });
+          await showText(ctx, '💰 Немає очікуючих депозитів.', { reply_markup: adminMenuKeyboard() });
           return;
         }
         const dep = deps[0];
@@ -362,11 +403,12 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
           .text('❌ Відхилити', `reject:${dep.id}`)
           .row()
           .text('« Меню', 'adm:menu');
-        await ctx.editMessageText(
+        await showText(
+          ctx,
           `💰 *Депозит (${deps.length} в черзі)*\n\n` +
-            `👤 ${dep.user.firstName} @${dep.user.username ?? '—'}\n` +
-            `🆔 TG: \`${dep.user.telegramId}\`\n` +
-            `📋 PO ID: \`${dep.user.platformAccountId ?? '—'}\`\n` +
+            `👤 ${md(dep.user.firstName)} @${md(dep.user.username)}\n` +
+            `🆔 TG: \`${md(dep.user.telegramId)}\`\n` +
+            `📋 PO ID: \`${md(dep.user.platformAccountId)}\`\n` +
             `💵 $${dep.amount}`,
           { parse_mode: 'Markdown', reply_markup: kb },
         );
@@ -375,7 +417,8 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
 
       if (data === 'adm:stats') {
         const s = await apiCall<Analytics>('/analytics', 'GET');
-        await ctx.editMessageText(
+        await showText(
+          ctx,
           `📊 *Статистика*\n\n` +
             `👥 Всього: ${s.totalUsers}\n` +
             `✅ З доступом: ${s.withAccess}\n` +
