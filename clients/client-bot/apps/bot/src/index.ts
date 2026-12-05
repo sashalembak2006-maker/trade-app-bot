@@ -27,8 +27,15 @@ const onboardingVideoUrl = process.env.ONBOARDING_VIDEO_URL ?? '';
 const onboardingVideoPath = join(__dirname, '..', 'assets', 'onboarding.mp4');
 const welcomeImageUrl = process.env.WELCOME_IMAGE_URL ?? '';
 const welcomeLocalPath = join(__dirname, '..', 'assets', 'welcome.png');
-const accessImagePath = join(__dirname, '..', 'assets', 'access.jpg');
-const depositImagePath = join(__dirname, '..', 'assets', 'deposit.jpg');
+const accessImageUk = join(__dirname, '..', 'assets', 'access.jpg');
+const accessImageEn = join(__dirname, '..', 'assets', 'access-en.jpg');
+const depositImageUk = join(__dirname, '..', 'assets', 'deposit.jpg');
+const depositImageEn = join(__dirname, '..', 'assets', 'deposit-en.jpg');
+
+function stepPhoto(lang: Lang, ukPath: string, enPath: string): string {
+  const path = lang === 'uk' ? ukPath : enPath;
+  return existsSync(path) ? path : ukPath;
+}
 const adminIds = [OWNER_TELEGRAM_ID];
 
 if (!token) {
@@ -228,8 +235,9 @@ async function sendDepositStep(ctx: Context, lang: Lang, credited?: number) {
     .url(text.managerBtn, managerUrl);
   const extra = { caption, reply_markup, parse_mode: 'HTML' as const };
   try {
-    if (existsSync(depositImagePath)) {
-      await ctx.replyWithPhoto(new InputFile(depositImagePath), extra);
+    const photo = stepPhoto(lang, depositImageUk, depositImageEn);
+    if (existsSync(photo)) {
+      await ctx.replyWithPhoto(new InputFile(photo), extra);
       return;
     }
   } catch (e) {
@@ -294,8 +302,9 @@ async function sendWelcomeMessage(ctx: Context, showWebApp: boolean, lang: Lang)
   const reply_markup = buildWelcomeKeyboard(showWebApp, lang);
 
   try {
-    if (existsSync(accessImagePath)) {
-      await ctx.replyWithPhoto(new InputFile(accessImagePath), { caption, reply_markup });
+    const photo = stepPhoto(lang, accessImageUk, accessImageEn);
+    if (existsSync(photo)) {
+      await ctx.replyWithPhoto(new InputFile(photo), { caption, reply_markup });
       return;
     }
     if (welcomeImageUrl) {
