@@ -156,12 +156,16 @@ function findPill(
   const rows: { y: number; from: number; to: number }[] = [];
   for (let y = yStart; y < yEnd; y += 1) {
     let runFrom = -1;
-    let best: { from: number; to: number; count: number } | null = null;
+    let bestFrom = -1;
+    let bestTo = -1;
     let count = 0;
     const closeRun = (to: number) => {
       if (runFrom < 0) return;
       const span = to - runFrom + 1;
-      if (count >= 8 && span >= 16 && (!best || runFrom >= best.from)) best = { from: runFrom, to, count };
+      if (count >= 8 && span >= 16 && runFrom >= bestFrom) {
+        bestFrom = runFrom;
+        bestTo = to;
+      }
       runFrom = -1;
       count = 0;
     };
@@ -174,7 +178,7 @@ function findPill(
       } else if (runFrom >= 0) closeRun(x - 1);
     }
     closeRun(width - 1);
-    if (best) rows.push({ y, from: best.from, to: best.to });
+    if (bestFrom >= 0) rows.push({ y, from: bestFrom, to: bestTo });
   }
   const bands: { x0: number; x1: number; y0: number; y1: number }[] = [];
   let current: { x0: number; x1: number; y0: number; y1: number } | null = null;
