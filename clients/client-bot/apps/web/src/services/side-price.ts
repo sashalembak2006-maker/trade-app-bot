@@ -16,6 +16,7 @@ interface Glyph {
 interface Mark {
   price: number;
   y: number;
+  x: number;
   digits: number;
   pill: boolean;
 }
@@ -156,16 +157,11 @@ function findPill(
   const rows: { y: number; from: number; to: number }[] = [];
   for (let y = yStart; y < yEnd; y += 1) {
     let runFrom = -1;
-    let bestFrom = -1;
-    let bestTo = -1;
     let count = 0;
     const closeRun = (to: number) => {
       if (runFrom < 0) return;
       const span = to - runFrom + 1;
-      if (count >= 8 && span >= 16 && runFrom >= bestFrom) {
-        bestFrom = runFrom;
-        bestTo = to;
-      }
+      if (count >= 8 && span >= 16) rows.push({ y, from: runFrom, to });
       runFrom = -1;
       count = 0;
     };
@@ -178,23 +174,23 @@ function findPill(
       } else if (runFrom >= 0) closeRun(x - 1);
     }
     closeRun(width - 1);
-    if (bestFrom >= 0) rows.push({ y, from: bestFrom, to: bestTo });
   }
   const bands: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  let current: { x0: number; x1: number; y0: number; y1: number } | null = null;
   for (const row of rows) {
-    const gap = current ? row.y - current.y1 : 99;
-    const overlap = current ? Math.min(current.x1, row.to) - Math.max(current.x0, row.from) : 0;
-    if (!current || gap > 2 || overlap < 6) {
-      if (current) bands.push(current);
-      current = { x0: row.from, x1: row.to, y0: row.y, y1: row.y };
+    let joined: { x0: number; x1: number; y0: number; y1: number } | null = null;
+    for (const band of bands) {
+      const gap = row.y - band.y1;
+      const overlap = Math.min(band.x1, row.to) - Math.max(band.x0, row.from);
+      if (gap >= 0 && gap <= 2 && overlap >= 6) joined = band;
+    }
+    if (!joined) {
+      bands.push({ x0: row.from, x1: row.to, y0: row.y, y1: row.y });
     } else {
-      current.y1 = row.y;
-      current.x0 = Math.min(current.x0, row.from);
-      current.x1 = Math.max(current.x1, row.to);
+      joined.y1 = row.y;
+      joined.x0 = Math.min(joined.x0, row.from);
+      joined.x1 = Math.max(joined.x1, row.to);
     }
   }
-  if (current) bands.push(current);
   const maxH = Math.max(64, height * 0.16);
   let chosen: { x0: number; x1: number; y0: number; y1: number } | null = null;
   let score = 0;
@@ -365,7 +361,7 @@ function parseCluster(
   data: Uint8ClampedArray,
   width: number,
   glyphs: Glyph[],
-): { price: number; digits: number; y: number } | null {
+): { price: number; digits: number; y: number; x: number } | null {
   if (glyphs.length === 0) return null;
   const ordered = [...glyphs].sort((a, b) => a.x - b.x);
   const heights = ordered.map((glyph) => glyph.h).sort((a, b) => a - b);
@@ -401,7 +397,8 @@ function parseCluster(
   if (!(value > 0)) return null;
   const digits = match[0].split(/[.,]/)[1]?.length ?? 0;
   const y = ordered.reduce((sum, glyph) => sum + glyph.y + glyph.h / 2, 0) / ordered.length;
-  return { price: value, digits, y };
+  const x = Math.max(...ordered.map((glyph) => glyph.x + glyph.w));
+  return { price: value, digits, y, x };
 }
 
 function clustersOf(glyphs: Glyph[]): Glyph[][] {
@@ -476,6 +473,21 @@ function roundDigits(value: number, digits: number): number {
   return Math.round(value * factor) / factor;
 }
 
+/** Prices printed on one chart sit close together. A stray number from another panel does not. */
+function agreeingPrices(marks: Mark[]): Mark[] {
+  let best: Mark[] = [];
+  for (const seed of marks) {
+    const group = marks.filter((mark) => {
+      const scale = Math.max(Math.abs(mark.price), Math.abs(seed.price), 1e-9);
+      return Math.abs(mark.price - seed.price) / scale <= 0.02;
+    });
+    const groupHasTag = group.some((mark) => mark.pill);
+    const bestHasTag = best.some((mark) => mark.pill);
+    if (group.length > best.length || (group.length === best.length && groupHasTag && !bestHasTag)) best = group;
+  }
+  return best;
+}
+
 function readOnce(width: number, height: number, data: Uint8ClampedArray): SidePrice {
   const empty = { quote: null, digits: 0, axis: [] as { price: number; y: number }[] };
   if (width < 80 || height < 80) return empty;
@@ -486,13 +498,16 @@ function readOnce(width: number, height: number, data: Uint8ClampedArray): SideP
     const parsed = parseCluster(data, width, group);
     if (!parsed) continue;
     const y = parsed.y / height;
-    const onPill = pill != null && parsed.y >= pill.y0 - 4 && parsed.y <= pill.y1 + 4;
-    marks.push({ price: parsed.price, y, digits: parsed.digits, pill: onPill });
+    const onPill = pill != null && parsed.y >= pill.y0 - 4 && parsed.y <= pill.y1 + 4 && parsed.x >= pill.x0 - 8 && parsed.x <= pill.x1 + 8;
+    marks.push({ price: parsed.price, y, x: parsed.x / width, digits: parsed.digits, pill: onPill });
   }
-  const fit = fitScale(marks);
-  const axis = (fit ? marks.filter((mark) => !mark.pill && Math.abs(mark.price - (fit.a + fit.b * mark.y)) <= Math.max(Math.abs(fit.b) * 0.02, 10 ** -mark.digits)) : marks.filter((mark) => !mark.pill))
+  const family = agreeingPrices(marks);
+  const fit = fitScale(family);
+  const axis = (fit ? family.filter((mark) => !mark.pill && Math.abs(mark.price - (fit.a + fit.b * mark.y)) <= Math.max(Math.abs(fit.b) * 0.02, 10 ** -mark.digits)) : family.filter((mark) => !mark.pill))
     .map((mark) => ({ price: mark.price, y: mark.y }));
-  const live = marks.filter((mark) => mark.pill).sort((a, b) => b.digits - a.digits)[0];
+  const onTag = family.filter((mark) => mark.pill).sort((a, b) => b.digits - a.digits || b.x - a.x)[0];
+  const rightmost = [...family].sort((a, b) => b.x - a.x || b.digits - a.digits)[0];
+  const live = onTag ?? rightmost;
   if (live) return { quote: live.price, digits: live.digits, axis };
   if (pill && fit) {
     const y = ((pill.y0 + pill.y1) / 2) / height;
