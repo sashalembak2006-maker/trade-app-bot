@@ -217,6 +217,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const [history, setHistory] = useState<SavedChartAnalysis[]>(() => readChartHistory());
   const [phase, setPhase] = useState<Phase>('live');
   const [cover, setCover] = useState(0);
+  const [awaitingCover, setAwaitingCover] = useState(0);
   const [endsAt, setEndsAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [entry, setEntry] = useState<number | null>(null);
@@ -278,7 +279,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     setPreview(null);
     setError('');
     setReport(null);
-    setCover(0);
+    if (awaitingCover === 0) setCover(0);
     setPhase('live');
   };
 
@@ -297,7 +298,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     setFile(next);
     setPreview(URL.createObjectURL(next));
     setReport(null);
-    setCover(0);
+    if (awaitingCover === 0) setCover(0);
     setPhase('live');
     setScreen('invite');
   };
@@ -352,8 +353,9 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
   const run = async () => {
     if (!file || !preview || busy.current) return;
     busy.current = true;
+    const nextCover = awaitingCover;
     try {
-      const next = await runScan(ai.scan, MIN_MS);
+      const next = await runScan(nextCover > 0 ? copy.coverN(nextCover) : ai.scan, nextCover > 0 ? COVER_MS : MIN_MS, 0);
       const at = new Date().toISOString();
       if (next.status === 'signal' && next.direction) {
         setHistory(saveChartAnalysis({
@@ -367,7 +369,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
           thumb: await thumbFromFile(file),
         }));
       }
-      openDeal(next, at, 0);
+      setAwaitingCover(0);
+      openDeal(next, at, nextCover);
     } catch {
       setError(ai.photoFailed);
       setScreen('invite');
@@ -401,19 +404,16 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     }
   };
 
-  const startCover = async () => {
-    if (!preview || !report?.direction || busy.current || cover >= 3) return;
-    busy.current = true;
-    const nextCover = cover + 1;
-    try {
-      const next = await runScan(copy.coverN(cover + 1), COVER_MS, nextCover);
-      const fresh = next.status === 'signal' && next.direction ? next : report;
-      openDeal(fresh, new Date().toISOString(), nextCover);
-    } catch {
-      openDeal(report, new Date().toISOString(), nextCover);
-    } finally {
-      busy.current = false;
-    }
+  const startCover = () => {
+    if (!report?.direction || busy.current || cover >= 3) return;
+    setAwaitingCover(cover + 1);
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(null);
+    setPreview(null);
+    setError('');
+    setZoom(false);
+    if (inputRef.current) inputRef.current.value = '';
+    setScreen('invite');
   };
 
   const goBack = () => {
@@ -464,8 +464,8 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
         {screen === 'invite' && (
           <motion.div key="invite" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
             <div>
-              <h2 className="font-sharp text-[1.35rem] leading-tight tracking-[0.04em] text-[#F5F7F6]">{ai.sendTitle}</h2>
-              <p className="mt-2 font-sharp text-[13px] font-normal leading-snug tracking-[0.02em] text-[#9BB0A8]">{ai.sendText}</p>
+              <h2 className="font-sharp text-[1.35rem] leading-tight tracking-[0.04em] text-[#F5F7F6]">{awaitingCover > 0 ? ai.coverAskTitle(awaitingCover) : ai.sendTitle}</h2>
+              <p className="mt-2 font-sharp text-[13px] font-normal leading-snug tracking-[0.02em] text-[#9BB0A8]">{awaitingCover > 0 ? ai.coverAskText : ai.sendText}</p>
             </div>
 
             {!preview ? (
@@ -532,7 +532,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
             </div>
 
             <button type="button" disabled={!file} onClick={() => void run()} className="w-full rounded-[22px] bg-[#00E58A] py-4 text-sm font-semibold tracking-[0.12em] text-[#04140e] shadow-[0_10px_30px_rgba(0,229,138,0.25)] disabled:bg-[#12352a] disabled:text-[#84958F] disabled:shadow-none">
-              {ai.analyze}
+              {awaitingCover > 0 ? ai.coverAnalyze(awaitingCover) : ai.analyze}
             </button>
           </motion.div>
         )}
@@ -595,7 +595,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                 <p className="mt-4 text-sm text-[#F5F7F6]"><span className="font-sans font-bold tracking-[0.02em]">{asset}</span> · {sell ? copy.down : copy.up} · {shownPrice != null ? formatShown(shownPrice, priceFromPhoto ? quoteDigits : null) : ''}</p>
                 {cover > 0 && <p className="mt-1 text-[11px] text-[#84958F]">{copy.coversCount(cover)}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => { setScreen('invite'); setCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">{ai.newAnalysis}</button>
+                  <button type="button" onClick={() => { setScreen('invite'); setCover(0); setAwaitingCover(0); }} className="border border-white/15 py-3 text-[11px] tracking-[0.12em] text-[#F5F7F6]">{ai.newAnalysis}</button>
                   <button type="button" onClick={() => onOpenStats?.()} className="bg-[#00E58A] py-3 text-[11px] tracking-[0.12em] text-[#04140e]">{ai.statistics}</button>
                 </div>
               </div>
@@ -643,7 +643,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
                   <div className="grid grid-cols-2 gap-2">
                     <button type="button" onClick={() => mark('win')} className="bg-[#00E58A] py-4 font-sharp text-sm tracking-[0.12em] text-[#04140e]">{copy.dealHit}</button>
                     {cover < 3 ? (
-                      <button type="button" onClick={() => void startCover()} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">{copy.coverN(cover + 1)}</button>
+                      <button type="button" onClick={startCover} className="border border-[#00E58A]/50 py-4 font-sharp text-sm tracking-[0.08em] text-[#F5F7F6]">{copy.coverN(cover + 1)}</button>
                     ) : (
                       <button type="button" onClick={() => mark('loss')} className="border border-rose-300/50 py-4 font-sharp text-sm tracking-[0.06em] text-rose-100">{copy.dealMiss}</button>
                     )}
