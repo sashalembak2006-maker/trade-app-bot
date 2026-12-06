@@ -140,7 +140,7 @@ const packs: Record<string, Record<'uk' | 'en' | 'ru', LessonPack>> = {
       title: 'Як працює перекриття',
       blocks: [],
       quiz: [
-        { q: 'Перекриття — це…', options: ['Угода в протилежний бік', 'Наступна угода в той самий бік із більшою сумою', 'Нова валютна пара'], answer: 1 },
+        { q: 'Перекриття — це…', options: ['Завжди угода в протилежний бік', 'Нова угода за правими свічками того ж знімка, з більшою сумою', 'Нова валютна пара'], answer: 1 },
         { q: 'Скільки перших ставок забирають чотири мінуси поспіль при сумах 1, 2, 4 і 8?', options: ['4', '15', '2'], answer: 1 },
       ],
     },
@@ -148,12 +148,12 @@ const packs: Record<string, Record<'uk' | 'en' | 'ru', LessonPack>> = {
       kicker: 'Lesson 4',
       title: 'How coverage works',
       blocks: [
-        { title: 'What it is for', text: 'Coverage is the next trade in the same direction with a larger stake. One win has to cover the earlier losses of the series. The direction stays the same. The trade time is new.' },
+        { title: 'What it is for', text: 'Coverage is the next trade on the same screenshot with a larger stake. The side is read again from the candles on the right: if that edge has turned, the direction changes. One win has to cover the earlier losses of the series.' },
         { title: 'The chain in the club', text: 'After the timer there is “Trade hit” and “Coverage 1”, then 2 and 3. After the third one you record a win or a loss. A new photo is not required: the club keeps the same image.' },
         { title: 'The cost of being wrong', text: 'The sizes go 1, 2, 4 and 8. Four losses in a row take 15 first stakes. Coverage only makes sense from a small entry. If the fourth size does not fit in the deposit, do not start the series.' },
       ],
       quiz: [
-        { q: 'Coverage is…', options: ['A trade in the opposite direction', 'The next trade in the same direction with a larger stake', 'A new currency pair'], answer: 1 },
+        { q: 'Coverage is…', options: ['Always a trade in the opposite direction', 'A new trade from the right-hand candles of the same screenshot, with a larger stake', 'A new currency pair'], answer: 1 },
         { q: 'How many first stakes do four losses take at sizes 1, 2, 4 and 8?', options: ['4', '15', '2'], answer: 1 },
       ],
     },
@@ -161,12 +161,12 @@ const packs: Record<string, Record<'uk' | 'en' | 'ru', LessonPack>> = {
       kicker: 'Урок 4',
       title: 'Как работает перекрытие',
       blocks: [
-        { title: 'Зачем оно', text: 'Перекрытие — следующая сделка в ту же сторону с большей суммой. Один плюс должен перекрыть предыдущие минусы серии. Направление то же, время сделки новое.' },
+        { title: 'Зачем оно', text: 'Перекрытие — следующая сделка с большей суммой по тому же снимку. Направление заново читается по правым свечам: если край графика развернулся, сторона меняется. Один плюс должен перекрыть предыдущие минусы серии.' },
         { title: 'Цепочка в клубе', text: 'После таймера есть «Сделка зашла» и «Перекрытие 1», дальше 2 и 3. После третьего остаётся зафиксировать плюс или минус. Новое фото не нужно: клуб оставляет тот же снимок.' },
         { title: 'Цена ошибки', text: 'Суммы идут как 1, 2, 4 и 8. Четыре минуса подряд забирают 15 первых ставок. Поэтому перекрытие имеет смысл только от маленького входа. Если четвёртая сумма не помещается в депозит, серию не начинают.' },
       ],
       quiz: [
-        { q: 'Перекрытие — это…', options: ['Сделка в противоположную сторону', 'Следующая сделка в ту же сторону с большей суммой', 'Новая валютная пара'], answer: 1 },
+        { q: 'Перекрытие — это…', options: ['Всегда сделка в противоположную сторону', 'Новая сделка по правым свечам того же снимка, с большей суммой', 'Новая валютная пара'], answer: 1 },
         { q: 'Сколько первых ставок забирают четыре минуса подряд при суммах 1, 2, 4 и 8?', options: ['4', '15', '2'], answer: 1 },
       ],
     },

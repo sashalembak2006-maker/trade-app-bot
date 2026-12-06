@@ -352,7 +352,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     return () => window.removeEventListener('paste', onPaste);
   }, []);
 
-  const runScan = async (title: string, waitMs: number) => {
+  const runScan = async (title: string, waitMs: number, attempt = 0) => {
     setScanTitle(title);
     setScreen('scan');
     setProgress(6);
@@ -367,7 +367,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
       if (!preview) throw new Error('photo');
       const image = await loadImage(preview);
       const [next] = await Promise.all([
-        analyzeImageElement(image, image.naturalWidth, image.naturalHeight, 72),
+        analyzeImageElement(image, image.naturalWidth, image.naturalHeight, 72, attempt),
         new Promise((resolve) => window.setTimeout(resolve, waitMs)),
       ]);
       setProgress(100);
@@ -434,7 +434,7 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
     busy.current = true;
     const nextCover = cover + 1;
     try {
-      const next = await runScan(copy.coverN(cover + 1), COVER_MS);
+      const next = await runScan(copy.coverN(cover + 1), COVER_MS, nextCover);
       const fresh = next.status === 'signal' && next.direction ? next : report;
       openDeal(fresh, new Date().toISOString(), nextCover);
     } catch {

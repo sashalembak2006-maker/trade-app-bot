@@ -59,6 +59,82 @@ interface Candle {
   body: number;
 }
 
+/** Image y grows downward, so a rising price makes `close` smaller. */
+function netRise(candles: Candle[]): number {
+  if (candles.length < 2) return 0;
+  return candles[0].close - candles[candles.length - 1].close;
+}
+
+/**
+ * First trade follows a clear trend. Each cover reads a shorter piece of the
+ * right edge, so a turn already visible on the screenshot can change the side.
+ */
+export function chooseDirection(input: {
+  candles: Candle[];
+  trend: ChartDirection | null;
+  structure: ChartDirection | null;
+  sequence: ChartDirection | null;
+  candleVote: ChartDirection | null;
+  impulse: ChartDirection | null;
+  bullishRejection: boolean;
+  bearishRejection: boolean;
+  attempt: number;
+}): ChartDirection {
+  const candles = input.candles;
+  const last = candles[candles.length - 1];
+  const attempt = Math.max(0, input.attempt);
+  const recentLen = attempt <= 0 ? 6 : attempt === 1 ? 4 : 3;
+  const recent = candles.slice(-Math.min(recentLen, candles.length));
+  const older = candles.slice(0, Math.max(0, candles.length - recent.length));
+  const recentRise = netRise(recent);
+  const olderRise = netRise(older);
+  const recentBulls = recent.filter((candle) => candle.bullish).length;
+  const recentBears = recent.length - recentBulls;
+  const rejects = (side: ChartDirection) => (side === 'BUY' ? input.bearishRejection : input.bullishRejection);
+
+  if (attempt <= 0 && input.trend && input.trend === input.structure && !rejects(input.trend)) {
+    return input.trend;
+  }
+
+  let buy = 0;
+  let sell = 0;
+  const add = (side: ChartDirection | null, weight: number) => {
+    if (side === 'BUY') buy += weight;
+    else if (side === 'SELL') sell += weight;
+  };
+
+  if (attempt <= 0) {
+    add(input.trend, 2);
+    add(input.structure, 2);
+    add(input.sequence, 2);
+    add(input.candleVote, 2);
+    add(input.impulse, 1);
+    if (recentRise > 0.006) buy += 2;
+    else if (recentRise < -0.006) sell += 2;
+    if (recentBulls > recentBears) buy += 1;
+    else if (recentBears > recentBulls) sell += 1;
+  } else {
+    add(input.candleVote, 3);
+    add(input.sequence, 2);
+    add(input.impulse, 1);
+    add(input.trend, 1);
+    if (recentRise > 0.004) buy += 3;
+    else if (recentRise < -0.004) sell += 3;
+    if (recentBulls > recentBears) buy += 2;
+    else if (recentBears > recentBulls) sell += 2;
+    const pushedUp = olderRise > 0.008 || input.trend === 'BUY';
+    const pushedDown = olderRise < -0.008 || input.trend === 'SELL';
+    if (pushedUp && input.bearishRejection) sell += 4;
+    if (pushedDown && input.bullishRejection) buy += 4;
+    const tail = candles.slice(-2);
+    if (tail.length === 2 && tail.every((candle) => !candle.bullish) && pushedUp) sell += 3;
+    if (tail.length === 2 && tail.every((candle) => candle.bullish) && pushedDown) buy += 3;
+  }
+
+  if (!last || buy === sell) return last?.bullish ? 'BUY' : 'SELL';
+  return buy > sell ? 'BUY' : 'SELL';
+}
+
 const TF_MINUTES: Record<string, number> = {
   '1m': 1,
   '3m': 3,
@@ -340,7 +416,7 @@ function insufficientReport(): ChartVisionReport {
 }
 
 /** Reads candle bodies, wicks and swing structure. Does not invent indicator numbers. */
-export function analyzeRgba(width: number, height: number, data: Uint8ClampedArray, focus = 48): ChartVisionReport {
+export function analyzeRgba(width: number, height: number, data: Uint8ClampedArray, focus = 48, attempt = 0): ChartVisionReport {
   const found = readCandles(width, height, data);
   const candles = found.slice(-focus);
   const priced = readPriceMarks(width, height, data);
@@ -414,18 +490,17 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
   const votes = [trend, structure, sequence, candleVote, impulse].filter((vote): vote is ChartDirection => vote != null);
   const buyVotes = votes.filter((vote) => vote === 'BUY').length;
   const sellVotes = votes.filter((vote) => vote === 'SELL').length;
-  const tail = candles.slice(-Math.min(6, candles.length));
-  const tailStart = tail[0] ?? last;
-  const tailEnd = tail[tail.length - 1] ?? last;
-  const fell = tailEnd.close - tailStart.close;
-  const greens = tail.filter((candle) => candle.bullish).length;
-  const reds = tail.length - greens;
-  let direction: ChartDirection;
-  if (reds > greens && fell > -0.01) direction = 'SELL';
-  else if (greens > reds && fell < 0.01) direction = 'BUY';
-  else if (fell > 0.008) direction = 'SELL';
-  else if (fell < -0.008) direction = 'BUY';
-  else direction = tailEnd.bullish ? 'BUY' : 'SELL';
+  const direction = chooseDirection({
+    candles,
+    trend,
+    structure,
+    sequence,
+    candleVote,
+    impulse,
+    bullishRejection: bullPin || bullEngulf || falseBreakDown || levelBuy,
+    bearishRejection: bearPin || bearEngulf || falseBreakUp || levelSell,
+    attempt,
+  });
   const weak = votes.length < 3 || Math.abs(buyVotes - sellVotes) <= 1;
 
   const share = votes.length === 0 ? 0.5 : Math.max(buyVotes, sellVotes) / votes.length;
@@ -1329,6 +1404,7 @@ export async function analyzeImageElement(
   width: number,
   height: number,
   focus = 48,
+  attempt = 0,
 ): Promise<ChartVisionReport> {
   const maxWidth = 520;
   const scale = Math.min(1, maxWidth / Math.max(1, width));
@@ -1342,7 +1418,7 @@ export async function analyzeImageElement(
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(image, 0, 0, w, h);
   const pixels = ctx.getImageData(0, 0, w, h);
-  const report = analyzeRgba(w, h, pixels.data, focus);
+  const report = analyzeRgba(w, h, pixels.data, focus, attempt);
   const quoteWidth = Math.min(width, 1400);
   const quoteScale = quoteWidth / Math.max(1, width);
   const qw = Math.max(1, Math.round(width * quoteScale));
