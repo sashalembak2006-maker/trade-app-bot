@@ -37,6 +37,44 @@ export function isAdmin(telegramId: string, adminIds: string[]): boolean {
   return adminIds.includes(telegramId);
 }
 
+async function sendBroadcast(
+  ctx: Context,
+  adminId: string,
+  log: (msg: string, meta?: unknown) => void,
+) {
+  const message = ctx.message;
+  const fromChatId = ctx.chat?.id;
+  if (!message || fromChatId == null) return;
+  pendingBroadcast.delete(adminId);
+  await ctx.reply('📤 Розсилка запущена…');
+
+  try {
+    const targets = await apiCall<{ count: number; telegramIds: string[] }>(
+      '/broadcast-targets?mode=active',
+      'GET',
+    );
+    let sent = 0;
+    let failed = 0;
+    for (const chatId of targets.telegramIds) {
+      try {
+        if (message.video_note) {
+          await ctx.api.sendVideoNote(chatId, message.video_note.file_id);
+        } else {
+          await ctx.api.copyMessage(chatId, fromChatId, message.message_id);
+        }
+        sent++;
+      } catch {
+        failed++;
+      }
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    await ctx.reply(`✅ Розсилка завершена: ${sent} доставлено, ${failed} помилок (з ${targets.count})`);
+    log('Broadcast sent', { sent, failed, total: targets.count, videoNote: Boolean(message.video_note) });
+  } catch (e) {
+    await ctx.reply(`⚠️ ${e instanceof Error ? e.message : 'Помилка розсилки'}`);
+  }
+}
+
 function adminMenuKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text('📩 Розсилка', 'adm:broadcast')
@@ -232,31 +270,13 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
       return next();
     }
 
-    pendingBroadcast.delete(id);
-    const text = ctx.message.text;
-    await ctx.reply('📤 Розсилка запущена…');
+    await sendBroadcast(ctx, id, log);
+  });
 
-    try {
-      const targets = await apiCall<{ count: number; telegramIds: string[] }>(
-        '/broadcast-targets?mode=active',
-        'GET',
-      );
-      let sent = 0;
-      let failed = 0;
-      for (const chatId of targets.telegramIds) {
-        try {
-          await ctx.api.sendMessage(chatId, text, { parse_mode: 'Markdown' });
-          sent++;
-        } catch {
-          failed++;
-        }
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      await ctx.reply(`✅ Розсилка завершена: ${sent} доставлено, ${failed} помилок (з ${targets.count})`);
-      log('Broadcast sent', { sent, failed, total: targets.count });
-    } catch (e) {
-      await ctx.reply(`⚠️ ${e instanceof Error ? e.message : 'Помилка розсилки'}`);
-    }
+  bot.on(['message:photo', 'message:video_note'], async (ctx, next) => {
+    const id = String(ctx.from?.id ?? '');
+    if (!isAdmin(id, adminIds) || !pendingBroadcast.has(id)) return next();
+    await sendBroadcast(ctx, id, log);
   });
 
   bot.on('callback_query:data', async (ctx, next) => {
@@ -393,7 +413,7 @@ export function registerAdminHandlers(bot: Bot, adminIds: string[], log: (msg: s
       if (data === 'adm:broadcast') {
         pendingBroadcast.add(fromId);
         await ctx.reply(
-          '📢 *Розсилка*\n\nНадішліть наступним повідомленням текст для всіх активних користувачів.\nСкасувати: /admin',
+          '📢 *Розсилка*\n\nНадішліть наступним повідомленням текст, фото з підписом або кружок. Він піде всім активним користувачам.\nСкасувати: /admin',
           { parse_mode: 'Markdown' },
         );
         return;
