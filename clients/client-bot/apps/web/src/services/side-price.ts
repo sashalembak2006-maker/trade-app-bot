@@ -155,18 +155,26 @@ function findPill(
   const yEnd = Math.floor(height * 0.94);
   const rows: { y: number; from: number; to: number }[] = [];
   for (let y = yStart; y < yEnd; y += 1) {
+    let runFrom = -1;
+    let best: { from: number; to: number; count: number } | null = null;
     let count = 0;
-    let from = width;
-    let to = 0;
+    const closeRun = (to: number) => {
+      if (runFrom < 0) return;
+      const span = to - runFrom + 1;
+      if (count >= 8 && span >= 16 && (!best || runFrom >= best.from)) best = { from: runFrom, to, count };
+      runFrom = -1;
+      count = 0;
+    };
     for (let x = xStart; x < width; x += 1) {
       const px = lumaOf(data, width, x, y);
-      if (px.chroma > 26 && px.luma > 28 && px.luma < 235) {
+      const on = px.chroma > 26 && px.luma > 28 && px.luma < 235;
+      if (on) {
+        if (runFrom < 0) runFrom = x;
         count += 1;
-        if (x < from) from = x;
-        if (x > to) to = x;
-      }
+      } else if (runFrom >= 0) closeRun(x - 1);
     }
-    if (count >= 10 && to - from >= 16) rows.push({ y, from, to });
+    closeRun(width - 1);
+    if (best) rows.push({ y, from: best.from, to: best.to });
   }
   const bands: { x0: number; x1: number; y0: number; y1: number }[] = [];
   let current: { x0: number; x1: number; y0: number; y1: number } | null = null;
@@ -183,7 +191,7 @@ function findPill(
     }
   }
   if (current) bands.push(current);
-  const maxH = Math.max(32, height * 0.055);
+  const maxH = Math.max(64, height * 0.16);
   let chosen: { x0: number; x1: number; y0: number; y1: number } | null = null;
   let score = 0;
   for (const band of bands) {
@@ -481,12 +489,6 @@ function readOnce(width: number, height: number, data: Uint8ClampedArray): SideP
   const axis = (fit ? marks.filter((mark) => !mark.pill && Math.abs(mark.price - (fit.a + fit.b * mark.y)) <= Math.max(Math.abs(fit.b) * 0.02, 10 ** -mark.digits)) : marks.filter((mark) => !mark.pill))
     .map((mark) => ({ price: mark.price, y: mark.y }));
   const live = marks.filter((mark) => mark.pill).sort((a, b) => b.digits - a.digits)[0];
-  if (live && fit) {
-    const expected = fit.a + fit.b * live.y;
-    const tolerance = Math.abs(fit.b) * (3 / height);
-    if (Math.abs(live.price - expected) <= tolerance) return { quote: live.price, digits: live.digits, axis };
-    return { quote: roundDigits(expected, live.digits), digits: live.digits, axis };
-  }
   if (live) return { quote: live.price, digits: live.digits, axis };
   if (pill && fit) {
     const y = ((pill.y0 + pill.y1) / 2) / height;

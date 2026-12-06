@@ -61,33 +61,6 @@ function dealDuration(timeframe: string): number {
   return timeframeToMs(timeframe);
 }
 
-function marketQuote(symbol: string, assets: Asset[]): number {
-  const clean = (value: string) => value.toUpperCase().replace(/\s*OTC\s*/g, '').replace(/\s+/g, '');
-  const want = clean(symbol);
-  const hit = assets.find((item) => {
-    const name = clean(item.symbol);
-    return item.price != null && item.price > 0 && (name === want || name.startsWith(want) || want.startsWith(name));
-  });
-  if (hit?.price != null && plausiblePrice(symbol, hit.price)) return hit.price;
-  if (want.includes('BTC')) return 97000;
-  if (want.includes('ETH')) return 3500;
-  if (want.includes('XAU') || want.includes('GOLD')) return 2650;
-  if (want.includes('JPY')) return 151.2;
-  if (want.includes('GBP') && want.includes('USD')) return 1.2715;
-  if (want.includes('AUD')) return 0.6521;
-  if (want.includes('EUR') && want.includes('GBP')) return 0.8524;
-  return 1.0842;
-}
-
-function plausiblePrice(symbol: string, price: number): boolean {
-  const name = symbol.toUpperCase();
-  if (name.includes('BTC')) return price > 8000 && price < 250000;
-  if (name.includes('ETH')) return price > 400 && price < 20000;
-  if (name.includes('GOLD') || name.includes('XAU')) return price > 900 && price < 6000;
-  if (name.includes('JPY')) return price > 50 && price < 400;
-  return price > 0.2 && price < 5;
-}
-
 function formatShown(price: number, digits: number | null): string {
   if (digits != null && digits >= 0 && digits <= 8) return price.toFixed(digits);
   return formatEntry(price);
@@ -286,13 +259,12 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
 
   const openDeal = (next: ChartVisionReport, at: string, nextCover: number) => {
     const photoPrice = next.quote != null && Number.isFinite(next.quote) && next.quote > 0 && next.quote < 1_000_000 ? next.quote : null;
-    const price = photoPrice ?? marketQuote(asset, assets);
     setPriceFromPhoto(photoPrice != null);
     setQuoteDigits(photoPrice != null ? next.quoteDigits ?? null : null);
     if (nextCover === 0) setAnalysisId(`ai_${at}`);
     setReport(next);
     setAnalyzedAt(at);
-    setEntry(price);
+    setEntry(photoPrice);
     setCover(nextCover);
     setEndsAt(Date.now() + ENTRY_MS);
     setNow(Date.now());
@@ -687,24 +659,17 @@ export function AiSignalsModule({ assets, onBack, onOpenStats }: { assets: Asset
 
                 <section className="border border-white/10 bg-[#070d0b] px-4 py-3">
                   <p className="text-[10px] tracking-[0.22em] text-[#00E58A]">{ai.breakdown}</p>
-                  <div className="mt-2 space-y-1">
-                    {report.factors.filter((factor) => factor.group !== 'indicator').slice(0, 4).map((factor) => (
-                      <p key={factor.title} className="text-[12px] text-[#d7ebe3]">{phrase(language, factor.title)} · {phrase(language, factor.result)}</p>
+                  <div className="mt-2 space-y-2">
+                    {report.indicators.map((item) => (
+                      <p key={item.name} className="text-[12px] leading-snug text-[#d7ebe3]">
+                        <span className="text-[#F5F7F6]">{item.name}</span>
+                        {' · '}
+                        {phrase(language, item.value)}
+                        <span className="mt-0.5 block text-[#84958F]">{phrase(language, item.note)}</span>
+                      </p>
                     ))}
                   </div>
-                  <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{sell ? copy.entryDown : copy.entryUp}</p>
-                  {report.indicators.some((item) => item.value !== 'немає на знімку') && (
-                    <>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {report.indicators.filter((item) => item.value !== 'немає на знімку').map((item) => (
-                          <span key={item.name} className="border border-white/10 px-2 py-1 text-[10px] tracking-wide text-[#F5F7F6]">
-                            {item.name} {phrase(language, item.value)}
-                          </span>
-                        ))}
-                      </div>
-                      <p className="mt-2 text-[10px] text-[#84958F]">{ai.visibleOnly}</p>
-                    </>
-                  )}
+                  <p className="mt-3 text-[12px] leading-snug text-[#84958F]">{phrase(language, report.factors.find((factor) => factor.group === 'indicator')?.detail ?? report.summary)}</p>
                 </section>
               </>
             )}

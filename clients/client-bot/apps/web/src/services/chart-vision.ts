@@ -78,6 +78,7 @@ export function chooseDirection(input: {
   impulse: ChartDirection | null;
   bullishRejection: boolean;
   bearishRejection: boolean;
+  indicator: ChartDirection | null;
   attempt: number;
 }): ChartDirection {
   const candles = input.candles;
@@ -92,7 +93,8 @@ export function chooseDirection(input: {
   const recentBears = recent.length - recentBulls;
   const rejects = (side: ChartDirection) => (side === 'BUY' ? input.bearishRejection : input.bullishRejection);
 
-  if (attempt <= 0 && input.trend && input.trend === input.structure && !rejects(input.trend)) {
+  const indicatorsAgree = !input.indicator || input.indicator === input.trend;
+  if (attempt <= 0 && input.trend && input.trend === input.structure && !rejects(input.trend) && indicatorsAgree) {
     return input.trend;
   }
 
@@ -109,6 +111,7 @@ export function chooseDirection(input: {
     add(input.sequence, 2);
     add(input.candleVote, 2);
     add(input.impulse, 1);
+    add(input.indicator, 2);
     if (recentRise > 0.006) buy += 2;
     else if (recentRise < -0.006) sell += 2;
     if (recentBulls > recentBears) buy += 1;
@@ -117,6 +120,7 @@ export function chooseDirection(input: {
     add(input.candleVote, 3);
     add(input.sequence, 2);
     add(input.impulse, 1);
+    add(input.indicator, 2);
     add(input.trend, 1);
     if (recentRise > 0.004) buy += 3;
     else if (recentRise < -0.004) sell += 3;
@@ -490,6 +494,7 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
   const votes = [trend, structure, sequence, candleVote, impulse].filter((vote): vote is ChartDirection => vote != null);
   const buyVotes = votes.filter((vote) => vote === 'BUY').length;
   const sellVotes = votes.filter((vote) => vote === 'SELL').length;
+  const indicators = screenIndicators(candles);
   const direction = chooseDirection({
     candles,
     trend,
@@ -499,6 +504,7 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
     impulse,
     bullishRejection: bullPin || bullEngulf || falseBreakDown || levelBuy,
     bearishRejection: bearPin || bearEngulf || falseBreakUp || levelSell,
+    indicator: indicators.lean,
     attempt,
   });
   const weak = votes.length < 3 || Math.abs(buyVotes - sellVotes) <= 1;
@@ -582,9 +588,9 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
     { title: 'Імпульс', result: impulse === 'BUY' ? 'Покупці сильніші' : impulse === 'SELL' ? 'Продавці сильніші' : 'Без прискорення', detail: impulseText, impact: impactFor(impulse, direction), group: 'candle' },
     {
       title: 'Індикатори',
-      result: 'Не розраховані',
-      detail: 'EMA 9, 21, 50 і 200, RSI, MACD, Bollinger, Stochastic і ATR потрібні зі свічок OHLC. Для цього активу такої стрічки немає, а числа з фото не зчитуються, тому вони не входять у напрямок.',
-      impact: 'neutral',
+      result: indicators.lean === 'BUY' ? 'ВГОРУ' : indicators.lean === 'SELL' ? 'ВНИЗ' : 'Змішані',
+      detail: indicators.detail,
+      impact: impactFor(indicators.lean, direction),
       group: 'indicator',
     },
     {
@@ -617,84 +623,116 @@ export function analyzeRgba(width: number, height: number, data: Uint8ClampedArr
       low: candle.low,
       close: candle.close,
     })),
-    quote: priced.quote,
+    quote: null,
     axis: priced.axis,
-    indicators: screenIndicators(candles),
+    indicators: indicators.items,
     summary,
   };
 }
 
-function screenIndicators(candles: Candle[]): IndicatorReadout[] {
+function screenIndicators(candles: Candle[]): { items: IndicatorReadout[]; lean: ChartDirection | null; detail: string } {
   const closes = candles.map((candle) => 1 - candle.close);
   const highs = candles.map((candle) => 1 - candle.high);
   const lows = candles.map((candle) => 1 - candle.low);
-  const note = 'Пораховано лише з видимих свічок на знімку, не з живої стрічки.';
-  const missing = (name: string, need: number): IndicatorReadout => ({
-    name,
-    value: 'немає на знімку',
-    note: `Для ${name} потрібно щонайменше ${need} видимих свічок. ${note}`,
-  });
+  const n = closes.length;
+  const last = closes[n - 1] ?? 0;
+  const note = 'Пораховано зі свічок цього знімка.';
   const ema = (period: number): number | null => {
-    if (closes.length < period) return null;
+    if (n < period || period < 2) return null;
     const k = 2 / (period + 1);
     let value = closes.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
-    for (let index = period; index < closes.length; index += 1) {
+    for (let index = period; index < n; index += 1) {
       const price = closes[index] ?? value;
       value = price * k + value * (1 - k);
     }
     return value;
   };
-  const last = closes[closes.length - 1] ?? 0;
-  const emaLine = (period: number): IndicatorReadout => {
-    const value = ema(period);
-    if (value == null) return missing(`EMA ${period}`, period);
-    const side = last >= value ? 'ціна вище' : 'ціна нижче';
-    return { name: `EMA ${period}`, value: side, note };
+  const items: IndicatorReadout[] = [];
+  let buy = 0;
+  let sell = 0;
+  const vote = (side: ChartDirection | null) => {
+    if (side === 'BUY') buy += 1;
+    else if (side === 'SELL') sell += 1;
   };
-  let rsi: IndicatorReadout;
-  if (closes.length < 15) rsi = missing('RSI', 15);
-  else {
+
+  const emaPeriod = Math.min(9, Math.max(2, n - 1));
+  const emaValue = n >= 3 ? ema(emaPeriod) : null;
+  if (emaValue != null) {
+    const above = last >= emaValue;
+    vote(above ? 'BUY' : 'SELL');
+    items.push({
+      name: `EMA ${emaPeriod}`,
+      value: above ? 'ціна вище' : 'ціна нижче',
+      note: `EMA ${emaPeriod} по видимих свічках. Остання ціна знімка ${above ? 'вище' : 'нижче'} цієї середньої, тож індикатор тримає ${above ? 'ВГОРУ' : 'ВНИЗ'}. ${note}`,
+    });
+  }
+
+  const rsiPeriod = Math.min(14, Math.max(2, n - 1));
+  if (n >= 4) {
     let gain = 0;
     let loss = 0;
-    for (let index = closes.length - 14; index < closes.length; index += 1) {
+    for (let index = n - rsiPeriod; index < n; index += 1) {
       const delta = (closes[index] ?? 0) - (closes[index - 1] ?? 0);
       if (delta >= 0) gain += delta;
       else loss -= delta;
     }
     const rs = loss === 0 ? 100 : gain / loss;
     const value = Math.round(100 - 100 / (1 + rs));
-    rsi = { name: 'RSI', value: String(value), note };
+    const side: ChartDirection | null = value >= 55 ? 'BUY' : value <= 45 ? 'SELL' : null;
+    vote(side);
+    items.push({
+      name: `RSI ${rsiPeriod}`,
+      value: String(value),
+      note: `RSI ${rsiPeriod} = ${value}. ${value >= 55 ? 'Імпульс покупок, це ВГОРУ.' : value <= 45 ? 'Імпульс продажів, це ВНИЗ.' : 'Зона без переваги, RSI не тягне бік.'} ${note}`,
+    });
   }
-  let macd: IndicatorReadout;
-  const fast = ema(12);
-  const slow = ema(26);
-  if (fast == null || slow == null) macd = missing('MACD', 26);
-  else {
-    const line = fast - slow;
-    macd = { name: 'MACD', value: line >= 0 ? 'лінія вище сигналу' : 'лінія нижче сигналу', note: `${note} Сигнальна лінія тут — знак різниці EMA 12 і EMA 26.` };
+
+  const fastPeriod = Math.min(12, Math.max(2, Math.floor(n / 3)));
+  const slowPeriod = Math.min(26, Math.max(fastPeriod + 1, Math.floor(n * 0.7)));
+  const fast = n >= 6 ? ema(fastPeriod) : null;
+  const slow = n >= 6 ? ema(slowPeriod) : null;
+  if (fast != null && slow != null) {
+    const above = fast >= slow;
+    vote(above ? 'BUY' : 'SELL');
+    items.push({
+      name: `MACD ${fastPeriod}/${slowPeriod}`,
+      value: above ? 'лінія вище сигналу' : 'лінія нижче сигналу',
+      note: `MACD зі свічок знімка: швидка EMA ${fastPeriod} ${above ? 'вище' : 'нижче'} повільної EMA ${slowPeriod}. Це ${above ? 'ВГОРУ' : 'ВНИЗ'}.`,
+    });
   }
-  let bands: IndicatorReadout;
-  if (closes.length < 20) bands = missing('Bollinger', 20);
-  else {
-    const window = closes.slice(-20);
+
+  const bandPeriod = Math.min(20, n);
+  if (n >= 6) {
+    const window = closes.slice(-bandPeriod);
     const mean = window.reduce((sum, item) => sum + item, 0) / window.length;
-    const deviation = Math.sqrt(window.reduce((sum, item) => sum + (item - mean) ** 2, 0) / window.length);
+    const deviation = Math.sqrt(window.reduce((sum, item) => sum + (item - mean) ** 2, 0) / window.length) || 0;
     const upper = mean + 2 * deviation;
     const lower = mean - 2 * deviation;
     const place = last > upper ? 'над верхньою смугою' : last < lower ? 'під нижньою смугою' : 'всередині смуг';
-    bands = { name: 'Bollinger', value: place, note };
+    const side: ChartDirection | null = last > upper ? 'SELL' : last < lower ? 'BUY' : null;
+    vote(side);
+    items.push({
+      name: `Bollinger ${bandPeriod}`,
+      value: place,
+      note: `Bollinger ${bandPeriod}: ціна ${place}. ${side === 'SELL' ? 'Розтягнуто вгору, індикатор схиляє до ВНИЗ.' : side === 'BUY' ? 'Розтягнуто вниз, індикатор схиляє до ВГОРУ.' : 'Ціна в середині смуг, Bollinger бік не задає.'}`,
+    });
   }
-  let stochastic: IndicatorReadout;
-  if (closes.length < 14) stochastic = missing('Stochastic', 14);
-  else {
-    const high = Math.max(...highs.slice(-14));
-    const low = Math.min(...lows.slice(-14));
+
+  const stochPeriod = Math.min(14, n);
+  if (n >= 4) {
+    const high = Math.max(...highs.slice(-stochPeriod));
+    const low = Math.min(...lows.slice(-stochPeriod));
     const k = high === low ? 50 : Math.round(((last - low) / (high - low)) * 100);
-    stochastic = { name: 'Stochastic', value: `%K ${k}`, note };
+    const side: ChartDirection | null = k >= 60 ? 'BUY' : k <= 40 ? 'SELL' : null;
+    vote(side);
+    items.push({
+      name: `Stochastic ${stochPeriod}`,
+      value: `%K ${k}`,
+      note: `Stochastic ${stochPeriod}: %K ${k}. ${k >= 60 ? 'Закриття ближче до верху діапазону, це ВГОРУ.' : k <= 40 ? 'Закриття ближче до низу діапазону, це ВНИЗ.' : 'Середина діапазону, Stochastic бік не задає.'}`,
+    });
   }
-  let atr: IndicatorReadout;
-  if (candles.length < 2) atr = missing('ATR', 2);
-  else {
+
+  if (n >= 2) {
     const ranges = candles.slice(1).map((candle, index) => {
       const prev = candles[index];
       const high = 1 - candle.high;
@@ -703,9 +741,21 @@ function screenIndicators(candles: Candle[]): IndicatorReadout[] {
       return Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
     });
     const value = ranges.reduce((sum, item) => sum + item, 0) / ranges.length;
-    atr = { name: 'ATR', value: value > 0.04 ? 'діапазон розширений' : 'діапазон спокійний', note: `${note} Це відносна ширина свічок на знімку, не біржовий ATR у пунктах.` };
+    const wide = value > 0.04;
+    items.push({
+      name: 'ATR',
+      value: wide ? 'діапазон розширений' : 'діапазон спокійний',
+      note: `ATR за видимими свічками: діапазон ${wide ? 'ширший за звичайний на цьому кадрі' : 'спокійний'}. Напрям від ATR не ставиться.`,
+    });
   }
-  return [emaLine(9), emaLine(21), emaLine(50), rsi, macd, bands, stochastic, atr];
+
+  const lean: ChartDirection | null = buy === sell ? null : buy > sell ? 'BUY' : 'SELL';
+  const lines = items.map((item) => `${item.name}: ${item.value}`);
+  const side = lean === 'BUY' ? 'ВГОРУ' : lean === 'SELL' ? 'ВНИЗ' : 'без єдиного боку';
+  const detail = lines.length
+    ? `Індикатори підключені до свічок цього знімка. ${lines.join('. ')}. Разом вони дають ${side}.`
+    : 'На знімку замало окремих свічок, щоб порахувати індикатори.';
+  return { items, lean, detail };
 }
 
 const DIGIT_BITS = [
@@ -1435,12 +1485,8 @@ export async function analyzeImageElement(
     if (side.quote != null) {
       report.quote = side.quote;
       report.quoteDigits = side.digits;
-      if (side.axis.length >= 2) report.axis = side.axis;
-    } else {
-      const finer = readPriceMarks(qw, qh, quotePixels.data);
-      report.quote = readPillQuote(qw, qh, quotePixels.data) ?? readLivePrice(qw, qh, quotePixels.data) ?? finer.quote ?? report.quote;
-      if (finer.axis.length >= 2) report.axis = finer.axis;
     }
+    if (side.axis.length >= 2) report.axis = side.axis;
   }
   return report;
 }
